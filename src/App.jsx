@@ -582,6 +582,10 @@ html,body{background:var(--bg)!important}
 .bs-moon:focus-visible,.bs-btn:focus-visible,.bs-opt:focus-visible,.bs-chipbtn:focus-visible,.bs-method:focus-visible,
 .bs-link:focus-visible,.bs-copy:focus-visible{outline:2px solid var(--accent);outline-offset:2px;border-radius:12px}
 .bs-h1{font:800 clamp(27px,8vw,34px)/1.12 Prompt,sans-serif;color:var(--ink);letter-spacing:-.3px}
+.bs-tabs{display:grid;grid-template-columns:1fr 1fr;gap:4px;padding:4px;border-radius:14px;background:var(--card2);border:1px solid var(--line);margin-bottom:16px}
+.bs-tabs a{display:flex;align-items:center;justify-content:center;gap:6px;padding:10px 8px;border-radius:10px;font:700 15px/1.1 Prompt,sans-serif;color:var(--muted);text-decoration:none}
+.bs-tabs a.on{background:var(--accent);color:var(--accent-ink)}
+.bs-tabs a:not(.on):hover{color:var(--ink)}
 .bs-h2{font:800 24px/1.15 Prompt,sans-serif;color:var(--ink)}
 .bs-titlerow{display:flex;align-items:flex-start;justify-content:space-between;gap:10px}
 .bs-titlerow .bs-h1{flex:none;white-space:nowrap;font-size:clamp(24px,7.4vw,34px)}
@@ -746,6 +750,16 @@ const LINE_OA_URL = 'https://line.me/R/ti/p/@019hqour'; // LINE OA ของร�
 const MESSENGER_URL = 'https://m.me/100079341141775'; // แชทเพจ Facebook BOSS STORE
 
 // หัวการ์ด: โลโก้ BOSS STORE + ปุ่ม LINE + ไฟเขียว 24 ชม. + ปุ่มธีม (ทุกหน้าใช้เหมือนกัน)
+// 29 พ.ย. ร้านสั่ง: แท็บ เติมเหรียญ | ฝากขาย ที่หน้าแรก (ขึ้นเฉพาะตอนร้านเปิดฝากขาย)
+function ModeTabs({ active }) {
+  return (
+    <nav className="bs-tabs" aria-label="เลือกบริการ">
+      <a href="/" className={active === 'buy' ? 'on' : ''} aria-current={active === 'buy' ? 'page' : undefined}>🪙 เติมเหรียญ</a>
+      <a href="/?sell" className={active === 'sell' ? 'on' : ''} aria-current={active === 'sell' ? 'page' : undefined}>💰 ฝากขาย</a>
+    </nav>
+  );
+}
+
 function Header({ theme, onToggle, right }) {
   return (
     <div className="bs-head">
@@ -1703,6 +1717,7 @@ export function SellPage() {
         <div className="bs-head"><div className="bs-logo"><i>B</i>BOSS STORE</div>
           <a href="/" className="bs-pill" style={{ textDecoration: 'none' }}>← กลับหน้าเติมเหรียญ</a></div>
         <div className="bs-card">
+          <ModeTabs active="sell" />
           <h1 className="bs-h2">💰 ฝากขายเหรียญกับร้าน</h1>
           <p className="bs-sub">โอนเหรียญเข้าไอดีร้านเพื่อฝากขาย · ร้านโอนเงินทดรอง (หักค่าบริการแล้ว) เข้าบัญชีที่ลงทะเบียนไว้</p>
 
@@ -2389,6 +2404,7 @@ export default function App() {
         </div>
       )}
 
+      {sellOpen && !offline && <ModeTabs active="buy" />}
       <div className="bs-titlerow">
         <h1 className="bs-h1">{t('h1a')}<br />{t('h1b')}</h1>
         {/* เตือนโกงสามเส้า (ร้านขอ 12 พ.ย. ย้ายมาที่ว่างขวาบน · ใจความเดิม 8 พ.ย.) */}
