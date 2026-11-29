@@ -2434,13 +2434,7 @@ export default function App() {
           })}
         </div>
 
-        {/* 28 พ.ย.: ขายเหรียญให้ร้าน (ฝากขาย) — ขึ้นเฉพาะเมื่อร้านเปิด web_sell */}
-        {sellOpen && !offline && (
-          <a href="/?sell" className="bs-promo" style={{ textDecoration: 'none' }}>
-            <span className="ic" aria-hidden="true">💰</span>
-            <div><b>มีเหรียญเหลือ? ฝากขายกับร้านได้</b><span>ฝากขายเหรียญ Royal / Siam รับเงินทดรองโอนเข้าบัญชีทันที</span></div>
-          </a>
-        )}
+        {/* 29 พ.ย. ร้านสั่ง: เอาการ์ด "มีเหรียญเหลือ? ฝากขาย" ออก ใช้แท็บ เติมเหรียญ | ฝากขาย ด้านบนแทน */}
 
         {/* ป้ายประกาศ (เปิดจากแผงควบคุม) / ข้อความปิดปรับปรุง */}
         {(maintenance || (notice && !offline)) && (
