@@ -1626,8 +1626,8 @@ export function SellPage() {
     const t = setTimeout(async () => {
       setLook({ key, status: 'checking', image: '' });
       try {
-        const d = await (await fetch(`/api/check-id?game=${game}&id=${encodeURIComponent(gameId)}`)).json();
-        if (alive) setLook({ key, status: d.status || 'unknown', image: d.image || '', vip: d.vip, vipMin: d.vip_min });
+        const d = await (await fetch(`/api/check-id?game=${game}&id=${encodeURIComponent(gameId)}&purpose=sell`)).json();
+        if (alive) setLook({ key, status: d.status || 'unknown', image: d.image || '', vip: d.vip_label ?? d.vip, vipMin: d.vip_min });
       } catch { if (alive) setLook({ key, status: 'unknown', image: '' }); }
     }, 900);
     return () => { alive = false; clearTimeout(t); };
@@ -1771,7 +1771,7 @@ export function SellPage() {
                 <div className="bs-alert bad" style={{ marginTop: 8 }}><b>❌ ไม่พบไอดีนี้ในเกม</b> กรุณาตรวจไอดีอีกครั้ง (ดูในหน้าโปรไฟล์เกม)</div>)}
               {idOk && info?.open && lookNow.status === 'low_vip' && (
                 <div className="bs-alert bad" style={{ marginTop: 8 }}>
-                  <b>❌ ไอดีนี้ VIP {lookNow.vip ?? '-'} · เกม Royal ต้อง VIP {lookNow.vipMin || 5} ขึ้นไปจึงจะฝากขายเหรียญได้</b>
+                  <b>❌ ไอดีนี้ VIP {lookNow.vip ?? '-'} · เกม {game === 'siam' ? 'Siam' : 'Royal'} ต้อง VIP {lookNow.vipMin || (game === 'siam' ? 3 : 5)} ขึ้นไปจึงจะฝากขายเหรียญได้</b>
                   {lookNow.image && <img src={lookNow.image} alt="ตัวละครของไอดีนี้" style={{ display: 'block', width: '100%', marginTop: 8, borderRadius: 10 }} />}
                 </div>)}
               {idOk && info?.open && info.registered && (
