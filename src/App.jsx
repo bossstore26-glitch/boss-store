@@ -1740,6 +1740,18 @@ export function SellPage() {
               <div className="bs-alert good"><b>✅ ส่งคำขอแล้ว · รหัส #{done.code}</b><br />
                 ร้านตรวจเหรียญเข้าแล้วจะโอนเงินทดรอง{done.est_thb ? <> ประมาณ <b>{fmtBaht(done.est_thb)} บาท</b></> : ''} เข้าบัญชี {done.bank_hint || 'ที่ลงทะเบียนไว้'}
                 {(needKyc || info?.pending) && done.approved === false ? <><br />ผู้ฝากขายใหม่: ร้านตรวจบัตรและลายมือก่อนโอนเงินครั้งแรก</> : null}</div>
+              {/* 29 พ.ย. ร้านสั่ง: ผู้ฝากขายครั้งแรกที่รอตรวจ → ปุ่มทักแชทร้าน เหมือนหน้าซื้อ */}
+              {done.approved === false && (
+                <div className="bs-alert warn" style={{ marginTop: 10 }}>
+                  <b>ฝากขายครั้งแรก ทักแชทร้านพร้อมรหัส #{done.code} เพื่อให้ตรวจเร็วขึ้น</b>
+                  <div style={{ display: 'flex', gap: 8, marginTop: 10 }}>
+                    <a className="bs-btn" style={{ flex: 1, background: '#06C755', color: '#fff' }} href={LINE_OA_URL} target="_blank" rel="noopener noreferrer">LINE</a>
+                    <a className="bs-btn" style={{ flex: 1, background: '#0084FF', color: '#fff' }} href={MESSENGER_URL} target="_blank" rel="noopener noreferrer">
+                      Messenger<span className="bs-badge" style={{ marginLeft: 6, background: '#fff', whiteSpace: 'nowrap', flex: 'none', padding: '4px 7px' }}>เร็วสุด</span>
+                    </a>
+                  </div>
+                </div>
+              )}
               {done.token && <SellStatus req={{ code: done.code, token: done.token, game, coins }} />}
               <button type="button" className="bs-btn ghost" style={{ marginTop: 12 }} onClick={() => { setDone(null); setCoins(0); setCustom(''); setReviewing(false); }}>ฝากขายเพิ่ม</button>
             </div>
