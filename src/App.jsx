@@ -1799,6 +1799,10 @@ export function SellPage() {
 
               <div style={field}>
                 <div className="bs-label">จำนวนเหรียญที่ต้องการฝากขาย</div>
+                {/* 29 พ.ย. ร้านสั่ง: ช่องกรอกจำนวนอยู่บน ปุ่มเลือกแพ็กอยู่ล่าง */}
+                <input className="bs-input" style={{ fontSize: 16 }} value={custom} placeholder={`จำนวนอื่น เช่น ${game === 'siam' ? '750M' : '7.5M'} (ขั้นต่ำ ${fmtM(info?.min_coins || unit)})`}
+                  onChange={(e) => { setCustom(e.target.value); setCoins(sellCoins(e.target.value)); }} />
+                {coins > 0 && !minOk && <small style={{ color: 'var(--bad)' }}>ขั้นต่ำ {fmtM(info?.min_coins || unit)}</small>}
                 <div style={{ display: 'grid', gridTemplateColumns: 'repeat(3,1fr)', gap: 8 }}>
                   {(info?.packages || (game === 'siam' ? [100, 500, 1000, 2000, 5000, 10000] : [1, 5, 10, 20, 50, 100])).map((m) => {
                     const c = m * 1_000_000;
@@ -1811,9 +1815,6 @@ export function SellPage() {
                       </button>);
                   })}
                 </div>
-                <input className="bs-input" style={{ fontSize: 16 }} value={custom} placeholder={`จำนวนอื่น เช่น ${game === 'siam' ? '750M' : '7.5M'} (ขั้นต่ำ ${fmtM(info?.min_coins || unit)})`}
-                  onChange={(e) => { setCustom(e.target.value); setCoins(sellCoins(e.target.value)); }} />
-                {coins > 0 && !minOk && <small style={{ color: 'var(--bad)' }}>ขั้นต่ำ {fmtM(info?.min_coins || unit)}</small>}
               </div>
 
               {coins > 0 && minOk && (
