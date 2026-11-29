@@ -586,6 +586,7 @@ html,body{background:var(--bg)!important}
 .bs-tabs a{display:flex;align-items:center;justify-content:center;gap:6px;padding:10px 8px;border-radius:10px;font:700 15px/1.1 Prompt,sans-serif;color:var(--muted);text-decoration:none}
 .bs-tabs a.on{background:var(--accent);color:var(--accent-ink)}
 .bs-tabs a:not(.on):hover{color:var(--ink)}
+.bs-tabs .lock{display:flex;align-items:center;justify-content:center;gap:6px;padding:10px 8px;border-radius:10px;font:700 15px/1.1 Prompt,sans-serif;color:var(--soft);cursor:not-allowed;opacity:.75}
 .bs-h2{font:800 24px/1.15 Prompt,sans-serif;color:var(--ink)}
 .bs-titlerow{display:flex;align-items:flex-start;justify-content:space-between;gap:10px}
 .bs-titlerow .bs-h1{flex:none;white-space:nowrap;font-size:clamp(24px,7.4vw,34px)}
@@ -751,11 +752,16 @@ const MESSENGER_URL = 'https://m.me/100079341141775'; // แชทเพจ Face
 
 // หัวการ์ด: โลโก้ BOSS STORE + ปุ่ม LINE + ไฟเขียว 24 ชม. + ปุ่มธีม (ทุกหน้าใช้เหมือนกัน)
 // 29 พ.ย. ร้านสั่ง: แท็บ เติมเหรียญ | ฝากขาย ที่หน้าแรก (ขึ้นเฉพาะตอนร้านเปิดฝากขาย)
-function ModeTabs({ active }) {
+// ร้านสั่ง: ปิดฝากขาย → แท็บยังอยู่แต่เป็นรูปกุญแจ 🔒 กดไม่ได้
+function ModeTabs({ active, sellOpen = true }) {
   return (
     <nav className="bs-tabs" aria-label="เลือกบริการ">
       <a href="/" className={active === 'buy' ? 'on' : ''} aria-current={active === 'buy' ? 'page' : undefined}>🪙 เติมเหรียญ</a>
-      <a href="/?sell" className={active === 'sell' ? 'on' : ''} aria-current={active === 'sell' ? 'page' : undefined}>💰 ฝากขาย</a>
+      {sellOpen || active === 'sell' ? (
+        <a href="/?sell" className={active === 'sell' ? 'on' : ''} aria-current={active === 'sell' ? 'page' : undefined}>💰 ฝากขาย</a>
+      ) : (
+        <span className="lock" role="link" aria-disabled="true" title="ยังไม่เปิดรับฝากขาย">🔒 ฝากขาย</span>
+      )}
     </nav>
   );
 }
@@ -2405,7 +2411,7 @@ export default function App() {
         </div>
       )}
 
-      {sellOpen && !offline && <ModeTabs active="buy" />}
+      <ModeTabs active="buy" sellOpen={sellOpen && !offline} />
       <div className="bs-titlerow">
         <h1 className="bs-h1">{t('h1a')}<br />{t('h1b')}</h1>
         {/* เตือนโกงสามเส้า (ร้านขอ 12 พ.ย. ย้ายมาที่ว่างขวาบน · ใจความเดิม 8 พ.ย.) */}
