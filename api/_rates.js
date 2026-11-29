@@ -25,16 +25,22 @@ export const GAMES = {
     short: 'Siam',
     tmnWord: 'สยาม',
     roundTo: M, // ช่องจำนวนของ Siam กรอกเป็นหลักล้าน → ปัดลงเป็นล้านเต็ม
-    packages: [
+    // 28 พ.ย. ร้านสั่ง: ตั้งแต่ 1 ม.ค. 2570 00:00 (เวลาไทย) ใช้ SIAM_2027 เอง · ก่อนหน้านั้นใช้ตารางเดิมด้านล่าง
+    get packages() { return Date.now() >= SIAM_NEW_FROM ? SIAM_2027 : SIAM_OLD; },
+  },
+};
+// ⚠️ ต้องตรงกับ SIAM_2027 ใน "python bot_server.py"
+// Siam 100M = Royal 1M ทุกแพ็ก ยกเว้น 20 บาท (16M ต่ำกว่าขั้นต่ำส่งของเกม Siam 18M) → เริ่มที่ 25 บาทเหมือนเดิม
+const SIAM_NEW_FROM = Date.parse('2027-01-01T00:00:00+07:00');
+const SIAM_OLD = [
       { baht: 25, chips: 20 * M }, { baht: 30, chips: 24 * M }, { baht: 35, chips: 28 * M },
       { baht: 40, chips: 32 * M }, { baht: 45, chips: 36 * M }, { baht: 50, chips: 40 * M },
       { baht: 55, chips: 44 * M }, { baht: 60, chips: 48 * M }, { baht: 65, chips: 52 * M },
       { baht: 70, chips: 56 * M }, { baht: 75, chips: 60 * M }, { baht: 80, chips: 64 * M },
       { baht: 85, chips: 68 * M }, { baht: 90, chips: 72 * M }, { baht: 95, chips: 76 * M },
       { baht: 100, chips: 80 * M }, { baht: 110, chips: 100 * M },
-    ],
-  },
-};
+];
+const SIAM_2027 = GAMES.royal.packages.filter((p) => p.baht >= 25).map((p) => ({ baht: p.baht, chips: p.chips * 100 }));
 export const GAME_KEYS = Object.keys(GAMES);
 export const MAX_BAHT = 50000; // กันกรอกผิดหรือยอดใหญ่ผิดปกติ
 

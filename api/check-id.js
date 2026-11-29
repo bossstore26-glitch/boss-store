@@ -11,9 +11,10 @@ export default async function handler(req, res) {
   const bot = process.env.BOT_URL;
   if (!bot) return res.status(200).json({ status: 'unknown' });
   const ip = String(req.headers['x-forwarded-for'] || '').split(',')[0].trim();
+  const purpose = req.query?.purpose === 'sell' ? 'sell' : 'buy'; // 29 พ.ย.: หน้าฝากขายใช้เกณฑ์ VIP ฝั่งขาย (Siam VIP3)
   try {
     const r = await fetch(
-      `${bot.replace(/\/$/, '')}/shop/check-id?game=${encodeURIComponent(game)}&id=${encodeURIComponent(id)}&ip=${encodeURIComponent(ip)}`,
+      `${bot.replace(/\/$/, '')}/shop/check-id?game=${encodeURIComponent(game)}&id=${encodeURIComponent(id)}&ip=${encodeURIComponent(ip)}&purpose=${purpose}`,
       { headers: { 'ngrok-skip-browser-warning': '1' }, signal: AbortSignal.timeout(40000) },
     );
     const d = await r.json();
@@ -22,8 +23,9 @@ export default async function handler(req, res) {
     const image = ['found', 'low_vip'].includes(status) && /^data:image\/png;base64,/.test(d.image || '') ? d.image : undefined;
     const vip = Number.isInteger(d.vip) ? d.vip : undefined;
     const vip_min = Number.isInteger(d.vip_min) ? d.vip_min : undefined;
+    const vip_label = /^[0-9+–-]{1,6}$/.test(String(d.vip_label ?? '')) ? String(d.vip_label) : undefined;
     res.setHeader('Cache-Control', 'no-store');
-    return res.status(200).json({ status, image, vip, vip_min });
+    return res.status(200).json({ status, image, vip, vip_min, vip_label });
   } catch {
     return res.status(200).json({ status: 'unknown' });
   }
