@@ -1621,6 +1621,8 @@ export function SellPage() {
   const unit = game === 'siam' ? 100_000_000 : 1_000_000;
   const est = info?.rate && coins ? (coins / unit) * Number(info.rate) : null;
   const needKyc = !!(info?.open && idOk && !info.registered);
+  // 1 ธ.ค. ร้านสั่ง: ปิดรูปบัตร+เลขบัตรชั่วคราว (ร้านเปิด/ปิดใน consign_config) · ชื่อบัญชีต้องตรงกับบัญชีที่เคยเติมเงิน
+  const needId = info?.kyc_id !== false;
   const bank = BANKS.find((b) => b.code === kyc.bank);
   const acct = kyc.account.replace(/\D/g, '');
   const phone = kyc.phone.replace(/\D/g, '');
@@ -1628,10 +1630,10 @@ export function SellPage() {
   const kycErrors = needKyc ? [
     kyc.name.trim().split(/\s+/).length < 2 && 'ชื่อ-นามสกุล',
     !/^0\d{9}$/.test(phone) && 'เบอร์โทร 10 หลัก',
-    !thaiIdOk(kyc.nid) && 'เลขบัตรประชาชน',
+    needId && !thaiIdOk(kyc.nid) && 'เลขบัตรประชาชน',
     !kyc.bank && 'ธนาคาร',
     !(acct.length >= (bank?.len || 10) && acct.length <= 15) && 'เลขบัญชี',
-    !kyc.image && 'รูปบัตร + ลายมือ',
+    needId && !kyc.image && 'รูปบัตร + ลายมือ',
     !kyc.adult && 'ยืนยันอายุ 18+',
     !kyc.consent && 'ติ๊กยินยอม PDPA',
     !kyc.accept && 'ติ๊กยอมรับเงื่อนไข',
@@ -1670,7 +1672,7 @@ export function SellPage() {
     try {
       const body = { game, game_id: gameId, coins: String(coins) };
       if (needKyc) {
-        body.kyc = { name: kyc.name.trim(), phone, national_id: kyc.nid, bank: kyc.bank, account: acct, image: kyc.image,
+        body.kyc = { name: kyc.name.trim(), phone, national_id: needId ? kyc.nid : '', bank: kyc.bank, account: acct, image: needId ? kyc.image : '',
           extra_ids: extraIds, adult: kyc.adult, consent: kyc.consent, accept: info.terms_version };
       }
       const d = await (await fetch('/api/sell', { method: 'POST', headers: { 'Content-Type': 'application/json' }, body: JSON.stringify(body) })).json();
@@ -1765,7 +1767,7 @@ export function SellPage() {
                   <small>ธนาคาร · เลขบัญชี (ล็อกหลังยืนยัน แก้ได้ผ่านแอดมินเท่านั้น)</small>
                   <div style={{ fontWeight: 700 }}>{bank?.name}</div>
                   <div style={{ font: '800 26px/1.2 Prompt,sans-serif', letterSpacing: 1 }}>{acct.replace(/(\d{3})(\d)(\d{5})(\d+)/, '$1 $2 $3 $4')}</div>
-                  <small style={{ color: 'var(--bad)' }}>ร้านโอนเข้าบัญชีนี้เท่านั้น · ชื่อบัญชีต้องตรงกับบัตรประชาชน</small>
+                  <small style={{ color: 'var(--bad)' }}>ร้านโอนเข้าบัญชีนี้เท่านั้น · {needId ? 'ชื่อบัญชีต้องตรงกับบัตรประชาชน' : 'ชื่อบัญชีต้องตรงกับบัญชีที่เคยโอนเติมเหรียญให้ไอดีนี้'}</small>
                 </div>
                 <div style={{ ...box, background: 'var(--card)', border: '1.5px solid var(--gold)' }}>
                   <small>ไอดีเกมที่ใช้ฝากขาย</small>
@@ -1809,7 +1811,7 @@ export function SellPage() {
                 </div>)}
               {idOk && info?.open && info.registered && (
                 <div className={`bs-alert ${info.pending ? 'warn' : 'good'}`} style={{ marginTop: 8 }}>
-                  {info.pending ? '⏳ ลงทะเบียนแล้ว · รอร้านตรวจบัตร (ฝากขายได้ ร้านโอนเงินหลังตรวจ)' : '✓ ลงทะเบียนแล้ว'} · ร้านโอนเข้าบัญชี {info.bank_hint || 'ที่ลงทะเบียนไว้'}</div>)}
+                  {info.pending ? `⏳ ลงทะเบียนแล้ว · รอร้านตรวจ${needId ? 'บัตร' : 'ข้อมูล'} (ฝากขายได้ ร้านโอนเงินหลังตรวจ)` : '✓ ลงทะเบียนแล้ว'} · ร้านโอนเข้าบัญชี {info.bank_hint || 'ที่ลงทะเบียนไว้'}</div>)}
 
               {info?.rules?.length > 0 && (
                 <div className="bs-alert warn" style={{ marginTop: 14 }}><b>⚠️ กติกาเกมก่อนฝากขาย</b>
@@ -1844,14 +1846,16 @@ export function SellPage() {
               {needKyc && (
                 <div style={{ marginTop: 18, paddingTop: 14, borderTop: '1.5px dashed var(--line)' }}>
                   <div className="bs-label">📝 ลงทะเบียนผู้ฝากขาย (ครั้งแรกครั้งเดียว)</div>
-                  <div className="bs-alert bad"><b>⛔ ร้านรับฝากขายเฉพาะผู้ที่อายุ 18 ปีขึ้นไป</b><br />ชื่อบัญชีรับเงินต้องตรงกับบัตรประชาชน</div>
-                  <label style={field}><span className="bs-label">ชื่อ-นามสกุล (ตามบัตรประชาชน)</span>
+                  <div className="bs-alert bad"><b>⛔ ร้านรับฝากขายเฉพาะผู้ที่อายุ 18 ปีขึ้นไป</b><br />
+                    {needId ? 'ชื่อบัญชีรับเงินต้องตรงกับบัตรประชาชน'
+                      : 'ใช้บัญชีชื่อเดียวกับที่เคยโอนเติมเหรียญให้ไอดีนี้ = อนุมัติเร็ว · ชื่อไม่ตรง/ไม่เคยเติม = รอแอดมินตรวจ'}</div>
+                  <label style={field}><span className="bs-label">ชื่อ-นามสกุล ({needId ? 'ตามบัตรประชาชน' : 'ตรงกับชื่อบัญชีธนาคาร'})</span>
                     <input className="bs-input" style={{ fontSize: 16 }} value={kyc.name} onChange={(e) => setKyc({ ...kyc, name: e.target.value })} /></label>
                   <label style={field}><span className="bs-label">เบอร์โทรศัพท์</span>
                     <input className="bs-input" inputMode="tel" maxLength={12} value={kyc.phone} placeholder="0812345678" onChange={(e) => setKyc({ ...kyc, phone: e.target.value.replace(/[^\d-]/g, '') })} /></label>
-                  <label style={field}><span className="bs-label">เลขบัตรประชาชน 13 หลัก</span>
+                  {needId && <label style={field}><span className="bs-label">เลขบัตรประชาชน 13 หลัก</span>
                     <input className="bs-input" inputMode="numeric" maxLength={17} value={kyc.nid} onChange={(e) => setKyc({ ...kyc, nid: e.target.value.replace(/[^\d-]/g, '') })} />
-                    {kyc.nid.replace(/\D/g, '').length === 13 && !thaiIdOk(kyc.nid) && <small style={{ color: 'var(--bad)' }}>เลขบัตรไม่ถูกต้อง</small>}</label>
+                    {kyc.nid.replace(/\D/g, '').length === 13 && !thaiIdOk(kyc.nid) && <small style={{ color: 'var(--bad)' }}>เลขบัตรไม่ถูกต้อง</small>}</label>}
                   <div style={field}><span className="bs-label">ธนาคารที่รับเงิน</span>
                     <BankPicker value={kyc.bank} onPick={(b) => setKyc({ ...kyc, bank: b })} placeholder="เลือกธนาคาร" otherLabel="อื่นๆ" /></div>
                   <label style={field}><span className="bs-label">เลขบัญชีรับเงิน</span>
@@ -1867,7 +1871,7 @@ export function SellPage() {
                     {kyc.extra.length < 3 && <button type="button" className="bs-btn ghost" onClick={() => setKyc({ ...kyc, extra: [...kyc.extra, ''] })}>+ เพิ่มไอดีเกม</button>}
                   </div>
 
-                  <div style={field}><span className="bs-label">📷 รูปยืนยันตัวตน (รูปเดียว)</span>
+                  {needId && <div style={field}><span className="bs-label">📷 รูปยืนยันตัวตน (รูปเดียว)</span>
                     <button type="button" className="bs-btn" style={{ background: 'var(--warn-bg)', color: 'var(--warn)', border: '2px solid var(--warn)' }} onClick={() => setShowExample(true)}>
                       📖 ดูตัวอย่างรูปที่ต้องส่ง</button>
                     <div className="bs-alert info">ถ่ายรูปเดียวให้เห็น <b>บัตรประชาชนตัวจริง</b> + <b>กระดาษเขียนมือ</b> ว่า "{SELL_NOTE}" ลงชื่อจริง + วันที่ที่ถ่าย
@@ -1875,14 +1879,16 @@ export function SellPage() {
                     <input ref={fileRef} type="file" accept="image/*" capture="environment" hidden onChange={pickImage} />
                     <button type="button" className="bs-btn ghost" onClick={() => fileRef.current?.click()}>{kyc.image ? '✓ แนบรูปแล้ว (กดเพื่อเปลี่ยน)' : '🖼️ ถ่าย/แนบรูป'}</button>
                     {kyc.image && <img src={kyc.image} alt="รูปที่แนบ" style={{ width: '100%', borderRadius: 12 }} />}
-                  </div>
+                  </div>}
 
                   <label style={{ display: 'flex', gap: 10, alignItems: 'flex-start', marginTop: 14, fontSize: 14 }}>
                     <input type="checkbox" checked={kyc.adult} onChange={(e) => setKyc({ ...kyc, adult: e.target.checked })} style={{ width: 20, height: 20, marginTop: 2, flex: 'none' }} />
                     <span>ข้าพเจ้าอายุ 18 ปีขึ้นไป</span></label>
                   <label style={{ display: 'flex', gap: 10, alignItems: 'flex-start', marginTop: 10, fontSize: 14 }}>
                     <input type="checkbox" checked={kyc.consent} onChange={(e) => setKyc({ ...kyc, consent: e.target.checked })} style={{ width: 20, height: 20, marginTop: 2, flex: 'none' }} />
-                    <span>ข้าพเจ้ายินยอมให้ร้านเก็บสำเนาบัตรประชาชน ชื่อ เบอร์โทร และบัญชีรับเงิน เพื่อยืนยันตัวตน ป้องกันการทุจริต และเป็นหลักฐานทางบัญชี ตาม พ.ร.บ.คุ้มครองข้อมูลส่วนบุคคล พ.ศ. 2562 (รูปถูกเข้ารหัส เปิดดูได้เฉพาะแอดมิน และบันทึกทุกครั้ง)</span></label>
+                    <span>{needId
+                      ? 'ข้าพเจ้ายินยอมให้ร้านเก็บสำเนาบัตรประชาชน ชื่อ เบอร์โทร และบัญชีรับเงิน เพื่อยืนยันตัวตน ป้องกันการทุจริต และเป็นหลักฐานทางบัญชี ตาม พ.ร.บ.คุ้มครองข้อมูลส่วนบุคคล พ.ศ. 2562 (รูปถูกเข้ารหัส เปิดดูได้เฉพาะแอดมิน และบันทึกทุกครั้ง)'
+                      : 'ข้าพเจ้ายินยอมให้ร้านเก็บชื่อ เบอร์โทร และบัญชีรับเงิน เพื่อยืนยันตัวตน ป้องกันการทุจริต และเป็นหลักฐานทางบัญชี ตาม พ.ร.บ.คุ้มครองข้อมูลส่วนบุคคล พ.ศ. 2562'}</span></label>
                   <div className="bs-alert info" style={{ marginTop: 14, maxHeight: 200, overflowY: 'auto', whiteSpace: 'pre-wrap' }}><b>เงื่อนไขฝากขาย</b><br />{info.terms}</div>
                   <label style={{ display: 'flex', gap: 10, alignItems: 'flex-start', marginTop: 10, fontSize: 14 }}>
                     <input type="checkbox" checked={kyc.accept} onChange={(e) => setKyc({ ...kyc, accept: e.target.checked })} style={{ width: 20, height: 20, marginTop: 2, flex: 'none' }} />
