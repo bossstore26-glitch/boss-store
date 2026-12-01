@@ -2027,7 +2027,12 @@ export function SellPage() {
 
               {!needKyc && minOk && coins > 0 && info?.registered && shopIdBox}
               {err && <div className="bs-alert bad" style={{ marginTop: 12 }}>{err}</div>}
-              {needKyc && kycErrors.length > 0 && coins > 0 && <small style={{ display: 'block', marginTop: 12, color: 'var(--muted)' }}>ยังขาด: {kycErrors.join(' · ')}</small>}
+              {/* 1 ธ.ค. ร้านถาม "ทำไมกดลงทะเบียนไม่ได้" → บอกทุกข้อที่ยังขาด (รวมจำนวนเหรียญ) ตัวแดง */}
+              {info?.open && idOk && !busy && !checking && !ready && !idNotFound && !noBuy && (() => {
+                const miss = [!(coins > 0) && 'ใส่จำนวนเหรียญ (หรือกดปุ่ม 1M / 5M …)', coins > 0 && !minOk && 'จำนวนเหรียญถึงขั้นต่ำ',
+                  ...kycErrors].filter(Boolean);
+                return miss.length ? <div className="bs-alert bad" style={{ marginTop: 12 }}>⚠️ ยังขาด: {miss.join(' · ')}</div> : null;
+              })()}
               <button type="button" className="bs-btn primary" style={{ marginTop: 14 }} disabled={!ready}
                 onClick={() => (needKyc && needFields ? setReviewing(true) : submit())}>
                 {busy ? 'กำลังส่ง...' : checking ? 'กำลังตรวจไอดี...' : needKyc ? (needFields ? 'ถัดไป: ตรวจทานข้อมูล' : '📝 ลงทะเบียนผู้ฝากขาย') : '📨 โอนเหรียญแล้ว · ส่งคำขอฝากขาย'}</button>
