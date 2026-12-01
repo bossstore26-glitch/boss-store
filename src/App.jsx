@@ -1923,19 +1923,16 @@ export function SellPage() {
               <div style={field}>
                 <div className="bs-label">จำนวนเหรียญที่ต้องการฝากขาย</div>
                 {/* 29 พ.ย. ร้านสั่ง: ช่องกรอกจำนวนอยู่บน ปุ่มเลือกแพ็กอยู่ล่าง */}
-                {/* 1 ธ.ค. ร้านสั่ง: มี M ต่อท้ายให้เลย ลูกค้าพิมพ์แค่ตัวเลข (1.2 = 1.2M) */}
-                <div style={{ position: 'relative' }}>
-                  <input className="bs-input" inputMode="decimal" enterKeyHint="next" style={{ fontSize: 16, paddingRight: 44 }} value={custom}
-                    onKeyDown={(e) => { if (e.key === 'Enter') e.currentTarget.blur(); }}
-                    onBlur={() => { if (custom && sellCoins(`${custom}M`) >= (info?.min_coins || unit)) goNext(); }}
-                    placeholder={`จำนวนอื่น เช่น ${game === 'siam' ? '750' : '7.5'} (ขั้นต่ำ ${fmtM(info?.min_coins || unit)})`}
-                    onChange={(e) => {
-                      const v = e.target.value.replace(/[^\d.]/g, '').replace(/(\..*)\./g, '$1');
-                      setCustom(v); setCoins(v ? sellCoins(`${v}M`) : 0);
-                    }} />
-                  <b style={{ position: 'absolute', right: 16, top: '50%', transform: 'translateY(-50%)', font: '800 18px Prompt,sans-serif', color: 'var(--muted)', pointerEvents: 'none' }}>M</b>
-                </div>
-                {coins > 0 && !minOk && <small style={{ color: 'var(--bad)' }}>ขั้นต่ำ {fmtM(info?.min_coins || unit)}</small>}
+                {/* 1 ธ.ค. ร้านสั่ง: พิมพ์จำนวนเหรียญเต็ม มีลูกน้ำคั่นให้เอง (1,000,000) — แทนแบบ M ต่อท้าย */}
+                <input className="bs-input" inputMode="numeric" enterKeyHint="next" style={{ fontSize: 16 }} value={custom}
+                  onKeyDown={(e) => { if (e.key === 'Enter') e.currentTarget.blur(); }}
+                  onBlur={() => { if (coins >= (info?.min_coins || unit)) goNext(); }}
+                  placeholder={`จำนวนอื่น เช่น ${game === 'siam' ? '750,000,000' : '7,500,000'} (ขั้นต่ำ ${(info?.min_coins || unit).toLocaleString()})`}
+                  onChange={(e) => {
+                    const d = e.target.value.replace(/\D/g, '').replace(/^0+/, '').slice(0, 13);
+                    setCustom(d ? Number(d).toLocaleString('en-US') : ''); setCoins(d ? Number(d) : 0);
+                  }} />
+                {coins > 0 && !minOk && <small style={{ color: 'var(--bad)' }}>ขั้นต่ำ {(info?.min_coins || unit).toLocaleString()} เหรียญ</small>}
                 <div style={{ display: 'grid', gridTemplateColumns: 'repeat(3,1fr)', gap: 8 }}>
                   {(info?.packages || (game === 'siam' ? [100, 500, 1000, 2000, 5000, 10000] : [1, 5, 10, 20, 50, 100])).map((m) => {
                     const c = m * 1_000_000;
