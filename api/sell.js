@@ -42,6 +42,8 @@ export default async function handler(req, res) {
       account: String(b.kyc.account ?? '').replace(/\D/g, '').slice(0, 15),
       image: String(b.kyc.image ?? ''),
       accept: String(b.kyc.accept ?? '').slice(0, 40),
+      // 1 ธ.ค.: ลูกค้าเลือกบัญชีที่เคยเติม (ลำดับ) แทนการกรอกเลขบัญชี
+      account_pick: Number.isInteger(b.kyc.account_pick) && b.kyc.account_pick >= 0 && b.kyc.account_pick < 50 ? b.kyc.account_pick : undefined,
     } : undefined;
     const r = await fetch(`${base}/shop/sell/new`, {
       method: 'POST',
