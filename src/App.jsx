@@ -1534,15 +1534,16 @@ const SELL_REQS_KEY = 'bossstore_sell_reqs';
 function loadSellReqs() {
   try {
     const a = JSON.parse(localStorage.getItem(SELL_REQS_KEY) || '[]');
-    return Array.isArray(a) ? a.filter((r) => r && r.code && r.token && Date.now() - (r.at || 0) < 14 * 86400000) : [];
+    return Array.isArray(a) ? a.filter((r) => r && r.code && r.token && Date.now() - (r.at || 0) < 30 * 86400000) : [];
   } catch { return []; }
 }
 function saveSellReq(r) {
-  try { localStorage.setItem(SELL_REQS_KEY, JSON.stringify([r, ...loadSellReqs().filter((x) => x.code !== r.code)].slice(0, 5))); } catch { /* ข้ามได้ */ }
+  try { localStorage.setItem(SELL_REQS_KEY, JSON.stringify([r, ...loadSellReqs().filter((x) => x.code !== r.code)].slice(0, 10))); } catch { /* ข้ามได้ */ }
 }
 
-function SellStatus({ req }) {
+function SellStatus({ req, compact = false }) {
   const [st, setSt] = useState(null);
+  const [showImg, setShowImg] = useState(!compact);  // 1 ธ.ค.: ในประวัติ ซ่อนรูปสลิปไว้ก่อน กดดูเอง
   // 1 ธ.ค. ร้านสั่ง: รอเกิน 5 นาทียังไม่ได้เงิน → ให้ทักเพจ (ปุ่ม LINE / Messenger เหมือนหน้าซื้อ)
   const [t0] = useState(() => req.at || Date.now());
   const [, setNow] = useState(0);
@@ -1588,11 +1589,14 @@ function SellStatus({ req }) {
       <div className="bs-alert good" style={{ marginTop: 10 }}>{head}<br />
         <b>✅ โอนเงินแล้ว{st.amount != null ? ` ${Number(st.amount).toLocaleString(undefined, { minimumFractionDigits: 2 })} บาท` : ''}</b>
         {st.paid_at ? <> · {st.paid_at}</> : null}{st.ref ? <><br /><small>เลขอ้างอิง {st.ref}</small></> : null}
-        {st.coins_image && (<>
+        {compact && (st.slip || st.coins_image) && (
+          <button type="button" className="bs-btn ghost" style={{ marginTop: 8, padding: '8px 12px', fontSize: 14 }} onClick={() => setShowImg((v) => !v)}>
+            {showImg ? 'ซ่อนสลิป ▲' : '🧾 ดูสลิปโอนเงิน ▼'}</button>)}
+        {showImg && st.coins_image && (<>
           <small style={{ display: 'block', marginTop: 8 }}>🎮 ร้านรับเหรียญในเกมแล้ว</small>
           <img src={st.coins_image} alt={`รายการรับเหรียญ #${req.code}`} style={{ display: 'block', width: '100%', marginTop: 4, borderRadius: 8 }} />
         </>)}
-        {st.slip && <><small style={{ display: 'block', marginTop: 8 }}>💸 สลิปโอนเงิน</small>
+        {showImg && st.slip && <><small style={{ display: 'block', marginTop: 8 }}>💸 สลิปโอนเงิน</small>
           <img src={st.slip} alt={`สลิปโอนเงิน #${req.code}`} style={{ display: 'block', width: '100%', marginTop: 4, borderRadius: 10 }} /></>}
       </div>
     );
@@ -1617,6 +1621,7 @@ export function SellPage() {
   const [err, setErr] = useState('');
   const [done, setDone] = useState(null);
   const recentReqs = useMemo(() => loadSellReqs(), [done]);
+  const [showHist, setShowHist] = useState(false);
   const fileRef = useRef(null);
   // 1 ธ.ค. ร้านสั่ง: ใส่จำนวนแล้วเลื่อนไปขั้นถัดไปเอง (ลงทะเบียน / ไอดีร้าน + ปุ่มส่ง)
   const nextRef = useRef(null);
@@ -1771,10 +1776,13 @@ export function SellPage() {
           <h1 className="bs-h2">💰 ฝากขายเหรียญกับร้าน</h1>
           <p className="bs-sub">โอนเหรียญเข้าไอดีร้านเพื่อฝากขาย · ร้านโอนเงินทดรอง (หักค่าบริการแล้ว) เข้าบัญชีที่ลงทะเบียนไว้</p>
 
+          {/* 1 ธ.ค. ร้านสั่ง: ประวัติเป็นปุ่ม ลูกค้ากดดูเอง (ไม่โชว์สลิปใหญ่ค้างบนหน้า) */}
           {!done && !reviewing && recentReqs.length > 0 && (
             <div style={{ marginTop: 12 }}>
-              <div className="bs-label">คำขอฝากขายล่าสุดของคุณ</div>
-              {recentReqs.slice(0, 3).map((r) => <SellStatus key={r.code} req={r} />)}
+              <button type="button" className="bs-btn ghost" onClick={() => setShowHist((v) => !v)}
+                style={{ display: 'flex', justifyContent: 'space-between', alignItems: 'center' }}>
+                <span>📜 ประวัติการฝากขาย ({recentReqs.length})</span><span>{showHist ? '▲' : '▼'}</span></button>
+              {showHist && recentReqs.map((r) => <SellStatus key={r.code} req={r} compact />)}
             </div>)}
           {info && !info.open && !checking && (
             <div className="bs-alert info" style={{ marginTop: 14 }}>ตอนนี้ร้านยังไม่เปิดรับฝากขายเหรียญผ่านเว็บ กรุณาทักแชทเพจ BOSS STORE</div>)}
