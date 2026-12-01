@@ -1559,7 +1559,7 @@ function SellStatus({ req, compact = false }) {
         setSt(d);
         if (d.status === 'paid' || d.status === 'rejected' || d.status === 'unknown') return; // จบแล้ว ไม่ถามต่อ
       } catch { /* ลองใหม่รอบหน้า */ }
-      if (alive) timer = setTimeout(tick, document.hidden ? 60000 : 15000);
+      if (alive) timer = setTimeout(tick, document.hidden ? 60000 : 5000);  // 1 ธ.ค. ร้านสั่ง: สลิปขึ้นเร็วขึ้น (เดิม 15 วิ)
     };
     tick();
     const onVis = () => { if (!document.hidden) { clearTimeout(timer); tick(); } };
