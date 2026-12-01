@@ -1543,6 +1543,11 @@ function saveSellReq(r) {
 
 function SellStatus({ req }) {
   const [st, setSt] = useState(null);
+  // 1 ธ.ค. ร้านสั่ง: รอเกิน 5 นาทียังไม่ได้เงิน → ให้ทักเพจ (ปุ่ม LINE / Messenger เหมือนหน้าซื้อ)
+  const [t0] = useState(() => req.at || Date.now());
+  const [, setNow] = useState(0);
+  useEffect(() => { const t = setInterval(() => setNow((n) => n + 1), 20000); return () => clearInterval(t); }, []);
+  const late = Date.now() - t0 > 5 * 60 * 1000;
   useEffect(() => {
     let alive = true, timer;
     const tick = async () => {
@@ -1562,7 +1567,18 @@ function SellStatus({ req }) {
   }, [req.code, req.token]);
   const head = <b>#{req.code} · {req.game === 'siam' ? 'Siam' : 'Royal'} {fmtM(req.coins || 0)}</b>;
   if (!st || st.status === 'pending') {
-    return (<div className="bs-alert warn" style={{ marginTop: 10 }}>{head}<br />⏳ รอร้านตรวจเหรียญและโอนเงินทดรอง · หน้านี้อัปเดตเอง</div>);
+    return (
+      <div className="bs-alert warn" style={{ marginTop: 10 }}>{head}<br />⏳ รอร้านตรวจเหรียญและโอนเงินทดรอง · หน้านี้อัปเดตเอง
+        {late && (<>
+          <div style={{ marginTop: 8 }}><b>รอเกิน 5 นาทีแล้ว? ทักแชทร้านพร้อมรหัส #{req.code}</b></div>
+          <div style={{ display: 'flex', gap: 8, marginTop: 8 }}>
+            <a className="bs-btn" style={{ flex: 1, background: '#06C755', color: '#fff' }} href={LINE_OA_URL} target="_blank" rel="noopener noreferrer">LINE</a>
+            <a className="bs-btn" style={{ flex: 1, background: '#0084FF', color: '#fff' }} href={MESSENGER_URL} target="_blank" rel="noopener noreferrer">
+              Messenger<span className="bs-badge" style={{ marginLeft: 6, background: '#fff', whiteSpace: 'nowrap', flex: 'none', padding: '4px 7px' }}>เร็วสุด</span>
+            </a>
+          </div>
+        </>)}
+      </div>);
   }
   if (st.status === 'rejected') {
     return (<div className="bs-alert bad" style={{ marginTop: 10 }}>{head}<br />❌ ไม่ผ่านการตรวจ กรุณาทักแชทเพจ BOSS STORE</div>);
@@ -1602,11 +1618,15 @@ export function SellPage() {
   const [done, setDone] = useState(null);
   const recentReqs = useMemo(() => loadSellReqs(), [done]);
   const fileRef = useRef(null);
+  // 1 ธ.ค. ร้านสั่ง: ใส่จำนวนแล้วเลื่อนไปขั้นถัดไปเอง (ลงทะเบียน / ไอดีร้าน + ปุ่มส่ง)
+  const nextRef = useRef(null);
+  const goNext = () => setTimeout(() => nextRef.current?.scrollIntoView({ behavior: 'smooth', block: 'start' }), 150);
 
   const idOk = /^\d{4,12}$/.test(gameId);
   const [recheck, setRecheck] = useState(0);
   const [verifyId, setVerifyId] = useState('');
-  useEffect(() => { setVerifyId(''); }, [game, gameId]);
+  const [pick, setPick] = useState(null);  // 1 ธ.ค.: บัญชีที่เคยเติมที่ลูกค้าเลือกรับเงิน (เลือกได้ แก้ไม่ได้)
+  useEffect(() => { setVerifyId(''); setPick(null); }, [game, gameId]);
   useEffect(() => {
     let alive = true;
     const t = setTimeout(async () => {
@@ -1627,6 +1647,15 @@ export function SellPage() {
   const noBuy = !!(info?.open && idOk && info.no_recent_buy);
   const mustVerify = !!(info?.open && idOk && info.first_verify && info.registered && info.pending);
   const showVerify = !!verifyId || mustVerify;
+  // 1 ธ.ค. ร้านสั่ง: แอดมินกด ✅ ใน Telegram แล้วหน้าเว็บต้องเปลี่ยนเอง → ระหว่างรอยืนยัน เช็กซ้ำทุก 5 วิ
+  useEffect(() => {
+    if (!showVerify) return undefined;
+    const t = setInterval(() => setRecheck((n) => n + 1), 5000);
+    return () => clearInterval(t);
+  }, [showVerify]);
+  useEffect(() => {
+    if (verifyId && info?.registered && !info?.pending) setVerifyId('');
+  }, [verifyId, info]);
   const needKyc = !!(info?.open && idOk && !info.registered && !noBuy);
   // 1 ธ.ค. ร้านสั่ง: ปิดรูปบัตร+เลขบัตรชั่วคราว (ร้านเปิด/ปิดใน consign_config) · ชื่อบัญชีต้องตรงกับบัญชีที่เคยเติมเงิน
   const needId = info?.kyc_id !== false;
@@ -1642,6 +1671,8 @@ export function SellPage() {
     needId && !thaiIdOk(kyc.nid) && 'เลขบัตรประชาชน',
     needFields && !kyc.bank && 'ธนาคาร',
     needFields && !(acct.length >= (bank?.len || 10) && acct.length <= 15) && 'เลขบัญชี',
+    !needFields && !(info?.accounts || []).length && 'ไม่พบบัญชีที่เคยเติม (ทักแชทร้าน)',
+    !needFields && (info?.accounts || []).length > 1 && pick === null && 'เลือกบัญชีรับเงิน',
     needId && !kyc.image && 'รูปบัตร + ลายมือ',
     !kyc.adult && 'ยืนยันอายุ 18+',
     !kyc.consent && 'ติ๊กยินยอม PDPA',
@@ -1683,7 +1714,7 @@ export function SellPage() {
       const body = { game, game_id: gameId, coins: String(coins) };
       if (needKyc) {
         body.kyc = { name: kyc.name.trim(), phone, national_id: needId ? kyc.nid : '', bank: kyc.bank, account: acct, image: needId ? kyc.image : '',
-          extra_ids: extraIds, adult: kyc.adult, consent: kyc.consent, accept: info.terms_version };
+          extra_ids: extraIds, account_pick: needFields ? undefined : (pick ?? info?.accounts?.[0]?.i), adult: kyc.adult, consent: kyc.consent, accept: info.terms_version };
       }
       const d = await (await fetch('/api/sell', { method: 'POST', headers: { 'Content-Type': 'application/json' }, body: JSON.stringify(body) })).json();
       if (d.status === 'ok') {
@@ -1828,7 +1859,7 @@ export function SellPage() {
                 </div>)}
               {idOk && info?.open && info.registered && !showVerify && (
                 <div className={`bs-alert ${info.pending ? 'warn' : 'good'}`} style={{ marginTop: 8 }}>
-                  {info.pending ? `⏳ ลงทะเบียนแล้ว · รอร้านตรวจ${needId ? 'บัตร' : 'ข้อมูล'} (ฝากขายได้ ร้านโอนเงินหลังตรวจ)` : '✓ ลงทะเบียนแล้ว'} · ร้านโอนเข้าบัญชี {info.bank_hint || 'ที่ลงทะเบียนไว้'}</div>)}
+                  {info.pending ? `⏳ ลงทะเบียนแล้ว · รอร้านตรวจ${needId ? 'บัตร' : 'ข้อมูล'} (ฝากขายได้ ร้านโอนเงินหลังตรวจ)` : '✓ ลงทะเบียนแล้ว'} · ร้านโอนเข้าบัญชี {info.payout ? `${info.payout.bank} ${info.payout.account} (${info.payout.first_name || '-'})` : (info.bank_hint || 'ที่ลงทะเบียนไว้')}</div>)}
 
               {showVerify && (
             <div style={{ marginTop: 16 }}>
@@ -1836,6 +1867,7 @@ export function SellPage() {
                 <b style={{ font: '800 17px/1.4 Prompt,sans-serif' }}>📩 ฝากขายครั้งแรก ต้องทักแชทร้านเพื่อยืนยันตัวตนก่อน</b><br />
                 ลงทะเบียนแล้ว · ทักแอดมินว่า <b>"ยืนยันฝากขาย ไอดี {gameId}{(verifyId && verifyId !== '-') || info?.seller_id ? ` (${verifyId && verifyId !== '-' ? verifyId : info.seller_id})` : ''}"</b><br />
                 ยืนยันแล้ว ครั้งต่อไปฝากขายได้ทันที ไม่ต้องยืนยันอีก<br />
+                {info?.payout && <>🏦 ร้านจะโอนเข้า <b>{info.payout.bank} {info.payout.account}</b> · ชื่อ {info.payout.first_name || '-'}<br /></>}
                 <b style={{ color: 'var(--bad)' }}>⛔ ยังไม่ต้องโอนเหรียญเข้าร้าน จนกว่าแอดมินจะยืนยัน</b>
               </div>
               <div style={{ display: 'flex', gap: 8, marginTop: 10 }}>
@@ -1858,7 +1890,9 @@ export function SellPage() {
                 {/* 29 พ.ย. ร้านสั่ง: ช่องกรอกจำนวนอยู่บน ปุ่มเลือกแพ็กอยู่ล่าง */}
                 {/* 1 ธ.ค. ร้านสั่ง: มี M ต่อท้ายให้เลย ลูกค้าพิมพ์แค่ตัวเลข (1.2 = 1.2M) */}
                 <div style={{ position: 'relative' }}>
-                  <input className="bs-input" inputMode="decimal" style={{ fontSize: 16, paddingRight: 44 }} value={custom}
+                  <input className="bs-input" inputMode="decimal" enterKeyHint="next" style={{ fontSize: 16, paddingRight: 44 }} value={custom}
+                    onKeyDown={(e) => { if (e.key === 'Enter') e.currentTarget.blur(); }}
+                    onBlur={() => { if (custom && sellCoins(`${custom}M`) >= (info?.min_coins || unit)) goNext(); }}
                     placeholder={`จำนวนอื่น เช่น ${game === 'siam' ? '750' : '7.5'} (ขั้นต่ำ ${fmtM(info?.min_coins || unit)})`}
                     onChange={(e) => {
                       const v = e.target.value.replace(/[^\d.]/g, '').replace(/(\..*)\./g, '$1');
@@ -1873,7 +1907,7 @@ export function SellPage() {
                     const on = coins === c && !custom;
                     return (
                       <button key={m} type="button" className="bs-opt" aria-checked={on} style={{ textAlign: 'center', padding: '10px 6px' }}
-                        onClick={() => { setCoins(c); setCustom(''); }}>
+                        onClick={() => { setCoins(c); setCustom(''); goNext(); }}>
                         <b style={{ justifyContent: 'center' }}>{m.toLocaleString()}M</b>
                         {info?.rate ? <span className="s">≈ {fmtBaht((c / unit) * Number(info.rate))} บาท</span> : null}
                       </button>);
@@ -1881,6 +1915,7 @@ export function SellPage() {
                 </div>
               </div>
 
+              <div ref={nextRef} style={{ scrollMarginTop: 12 }} />
               {coins > 0 && minOk && (
                 <div style={{ ...box, textAlign: 'center', background: 'color-mix(in srgb,var(--gold) 14%,transparent)', border: '1.5px solid color-mix(in srgb,var(--gold) 50%,transparent)' }}>
                   <div style={{ font: '800 20px/1.3 Prompt,sans-serif' }}>{est ? <>เงินทดรองที่จะได้รับประมาณ {fmtBaht(est)} บาท</> : <>ฝากขาย {fmtM(coins)} เหรียญ</>}</div>
@@ -1917,7 +1952,22 @@ export function SellPage() {
                   </div>
 
                   </>) : (
-                    <div className="bs-alert info" style={{ marginTop: 12 }}>✓ ร้านใช้ชื่อและบัญชีที่คุณเคยโอนเติมเหรียญให้ไอดีนี้ ไม่ต้องกรอกเพิ่ม<br />กดลงทะเบียนแล้ว ทักแชทร้านเพื่อยืนยันครั้งแรก</div>)}
+                    <div style={field}>
+                      <span className="bs-label">🏦 บัญชีรับเงิน (บัญชีที่คุณเคยโอนเติมเหรียญให้ไอดีนี้)</span>
+                      {(info?.accounts || []).length === 0 && (
+                        <div className="bs-alert bad">ไม่พบบัญชีที่เคยเติมของไอดีนี้ กรุณาทักแชทร้าน</div>)}
+                      {(info?.accounts || []).map((a) => {
+                        const on = (info.accounts.length === 1) || pick === a.i;
+                        return (
+                          <button key={a.i} type="button" className="bs-opt" role="radio" aria-checked={on}
+                            style={{ textAlign: 'left', padding: '12px 14px' }} onClick={() => setPick(a.i)}>
+                            <b>{a.bank || 'ธนาคาร'} {a.account}</b>
+                            <span className="s">ชื่อ {a.first_name || '-'}</span>
+                          </button>);
+                      })}
+                      {(info?.accounts || []).length > 1 && <small style={{ color: 'var(--muted)' }}>มีหลายบัญชี เลือก 1 บัญชีที่จะให้ร้านโอนเงินให้</small>}
+                      <small style={{ color: 'var(--muted)' }}>🔒 เลือกได้จากบัญชีที่เคยเติมเท่านั้น แก้ไข/เพิ่มบัญชีเองไม่ได้ (ติดต่อแอดมิน)</small>
+                    </div>)}
                   {needId && <div style={field}><span className="bs-label">📷 รูปยืนยันตัวตน (รูปเดียว)</span>
                     <button type="button" className="bs-btn" style={{ background: 'var(--warn-bg)', color: 'var(--warn)', border: '2px solid var(--warn)' }} onClick={() => setShowExample(true)}>
                       📖 ดูตัวอย่างรูปที่ต้องส่ง</button>
