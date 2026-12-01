@@ -1604,6 +1604,9 @@ export function SellPage() {
   const fileRef = useRef(null);
 
   const idOk = /^\d{4,12}$/.test(gameId);
+  const [recheck, setRecheck] = useState(0);
+  const [verifyId, setVerifyId] = useState('');
+  useEffect(() => { setVerifyId(''); }, [game, gameId]);
   useEffect(() => {
     let alive = true;
     const t = setTimeout(async () => {
@@ -1615,12 +1618,16 @@ export function SellPage() {
       if (alive) setChecking(false);
     }, idOk ? 600 : 0);
     return () => { alive = false; clearTimeout(t); };
-  }, [game, gameId, idOk]);
+  }, [game, gameId, idOk, recheck]);
   useEffect(() => { setCoins(0); setCustom(''); setReviewing(false); }, [game]);
 
   const unit = game === 'siam' ? 100_000_000 : 1_000_000;
   const est = info?.rate && coins ? (coins / unit) * Number(info.rate) : null;
-  const needKyc = !!(info?.open && idOk && !info.registered);
+  // 1 ธ.ค. ร้านสั่ง: ไอดีต้องเคยเติมกับร้านใน 30 วัน · ครั้งแรกต้องทักเพจยืนยันก่อน (ยืนยันแล้วครั้งต่อไปขายได้เลย)
+  const noBuy = !!(info?.open && idOk && info.no_recent_buy);
+  const mustVerify = !!(info?.open && idOk && info.first_verify && info.registered && info.pending);
+  const showVerify = !!verifyId || mustVerify;
+  const needKyc = !!(info?.open && idOk && !info.registered && !noBuy);
   // 1 ธ.ค. ร้านสั่ง: ปิดรูปบัตร+เลขบัตรชั่วคราว (ร้านเปิด/ปิดใน consign_config) · ชื่อบัญชีต้องตรงกับบัญชีที่เคยเติมเงิน
   const needId = info?.kyc_id !== false;
   const bank = BANKS.find((b) => b.code === kyc.bank);
@@ -1656,7 +1663,8 @@ export function SellPage() {
   }, [game, gameId, idOk, info?.open]);
   const lookNow = look.key === `${game}:${gameId}` ? look : { status: '', image: '' };
   const idNotFound = ['not_found', 'low_vip'].includes(lookNow.status);  // low_vip: Royal ต้อง VIP5 ขึ้นไป (28 พ.ย.)
-  const ready = info?.open && idOk && minOk && !kycErrors.length && !busy && !idNotFound && lookNow.status !== 'checking';
+  const ready = info?.open && idOk && minOk && !kycErrors.length && !busy && !idNotFound && lookNow.status !== 'checking'
+    && !noBuy && !showVerify;
 
   const pickImage = async (e) => {
     const f = e.target.files && e.target.files[0];
@@ -1681,6 +1689,7 @@ export function SellPage() {
         setDone(d);
       }
       else if (d.status === 'need_kyc') { setInfo((i) => ({ ...i, registered: false })); setReviewing(false); }
+      else if (d.status === 'need_verify') { setVerifyId(d.seller_id || '-'); setReviewing(false); window.scrollTo(0, 0); }
       else setErr(d.message || 'ส่งไม่สำเร็จ กรุณาลองใหม่');
     } catch { setErr('เชื่อมต่อร้านไม่ได้ กรุณาลองใหม่'); }
     setBusy(false);
@@ -1809,10 +1818,35 @@ export function SellPage() {
                   <b>❌ ไอดีนี้ VIP {lookNow.vip ?? '-'} · เกม {game === 'siam' ? 'Siam' : 'Royal'} ต้อง VIP {lookNow.vipMin || (game === 'siam' ? 3 : 5)} ขึ้นไปจึงจะฝากขายเหรียญได้</b>
                   {lookNow.image && <img src={lookNow.image} alt="ตัวละครของไอดีนี้" style={{ display: 'block', width: '100%', marginTop: 8, borderRadius: 10 }} />}
                 </div>)}
-              {idOk && info?.open && info.registered && (
+              {noBuy && (
+                <div className="bs-alert bad" style={{ marginTop: 8 }}>
+                  <b>❌ ไอดีนี้ไม่มีประวัติเติมกับร้านใน {info.recent_buy_days || 30} วัน</b><br />
+                  หากต้องการขาย กรุณาเติมกับทางร้าน<b>ขั้นต่ำ 20 บาท</b><br />เพื่อผูกบัญชีขายเหรียญ
+                  <a href="/" className="bs-btn primary" style={{ marginTop: 10, textDecoration: 'none' }}>ไปเติมเหรียญ 20 บาท</a>
+                </div>)}
+              {idOk && info?.open && info.registered && !showVerify && (
                 <div className={`bs-alert ${info.pending ? 'warn' : 'good'}`} style={{ marginTop: 8 }}>
                   {info.pending ? `⏳ ลงทะเบียนแล้ว · รอร้านตรวจ${needId ? 'บัตร' : 'ข้อมูล'} (ฝากขายได้ ร้านโอนเงินหลังตรวจ)` : '✓ ลงทะเบียนแล้ว'} · ร้านโอนเข้าบัญชี {info.bank_hint || 'ที่ลงทะเบียนไว้'}</div>)}
 
+              {showVerify && (
+            <div style={{ marginTop: 16 }}>
+              <div className="bs-alert warn">
+                <b style={{ font: '800 17px/1.4 Prompt,sans-serif' }}>📩 ฝากขายครั้งแรก ต้องทักแชทร้านเพื่อยืนยันตัวตนก่อน</b><br />
+                ลงทะเบียนแล้ว · ทักแอดมินว่า <b>"ยืนยันฝากขาย ไอดี {gameId}{(verifyId && verifyId !== '-') || info?.seller_id ? ` (${verifyId && verifyId !== '-' ? verifyId : info.seller_id})` : ''}"</b><br />
+                ยืนยันแล้ว ครั้งต่อไปฝากขายได้ทันที ไม่ต้องยืนยันอีก<br />
+                <b style={{ color: 'var(--bad)' }}>⛔ ยังไม่ต้องโอนเหรียญเข้าร้าน จนกว่าแอดมินจะยืนยัน</b>
+              </div>
+              <div style={{ display: 'flex', gap: 8, marginTop: 10 }}>
+                <a className="bs-btn" style={{ flex: 1, background: '#06C755', color: '#fff' }} href={LINE_OA_URL} target="_blank" rel="noopener noreferrer">LINE</a>
+                <a className="bs-btn" style={{ flex: 1, background: '#0084FF', color: '#fff' }} href={MESSENGER_URL} target="_blank" rel="noopener noreferrer">
+                  Messenger<span className="bs-badge" style={{ marginLeft: 6, background: '#fff', whiteSpace: 'nowrap', flex: 'none', padding: '4px 7px' }}>เร็วสุด</span>
+                </a>
+              </div>
+              <button type="button" className="bs-btn ghost" style={{ marginTop: 12 }} onClick={() => { setVerifyId(''); setRecheck((n) => n + 1); }}>
+                แอดมินยืนยันแล้ว · ตรวจอีกครั้ง</button>
+            </div>
+              )}
+              {!showVerify && (<>
               {info?.rules?.length > 0 && (
                 <div className="bs-alert warn" style={{ marginTop: 14 }}><b>⚠️ กติกาเกมก่อนฝากขาย</b>
                   {info.rules.map((r, i) => <div key={i}>• {r}</div>)}</div>)}
@@ -1911,6 +1945,7 @@ export function SellPage() {
                 onClick={() => (needKyc ? setReviewing(true) : submit())}>
                 {busy ? 'กำลังส่ง...' : checking ? 'กำลังตรวจไอดี...' : needKyc ? 'ถัดไป: ตรวจทานข้อมูล' : '📨 โอนเหรียญแล้ว · ส่งคำขอฝากขาย'}</button>
               <p className="bs-sub" style={{ marginTop: 10, textAlign: 'center' }}>โอนเหรียญเข้าไอดีร้านก่อน แล้วกดส่งคำขอ · ร้านตรวจเหรียญแล้วโอนเงินทดรองเข้าบัญชีที่ลงทะเบียนไว้เท่านั้น</p>
+              </>)}
             </>
           )}
         </div>
