@@ -1630,16 +1630,18 @@ export function SellPage() {
   const needKyc = !!(info?.open && idOk && !info.registered && !noBuy);
   // 1 ธ.ค. ร้านสั่ง: ปิดรูปบัตร+เลขบัตรชั่วคราว (ร้านเปิด/ปิดใน consign_config) · ชื่อบัญชีต้องตรงกับบัญชีที่เคยเติมเงิน
   const needId = info?.kyc_id !== false;
+  // 1 ธ.ค. ร้านสั่ง: ไม่ให้กรอกชื่อ/เบอร์/บัญชี (ร้านมีบัญชีที่เคยเติมอยู่แล้ว) · เหลือแค่ติ๊ก 18+/ยินยอม/เงื่อนไข
+  const needFields = info?.kyc_fields !== false;
   const bank = BANKS.find((b) => b.code === kyc.bank);
   const acct = kyc.account.replace(/\D/g, '');
   const phone = kyc.phone.replace(/\D/g, '');
   const extraIds = kyc.extra.map((x) => x.replace(/\D/g, '')).filter((x) => /^\d{4,12}$/.test(x));
   const kycErrors = needKyc ? [
-    kyc.name.trim().split(/\s+/).length < 2 && 'ชื่อ-นามสกุล',
-    !/^0\d{9}$/.test(phone) && 'เบอร์โทร 10 หลัก',
+    needFields && kyc.name.trim().split(/\s+/).length < 2 && 'ชื่อ-นามสกุล',
+    needFields && !/^0\d{9}$/.test(phone) && 'เบอร์โทร 10 หลัก',
     needId && !thaiIdOk(kyc.nid) && 'เลขบัตรประชาชน',
-    !kyc.bank && 'ธนาคาร',
-    !(acct.length >= (bank?.len || 10) && acct.length <= 15) && 'เลขบัญชี',
+    needFields && !kyc.bank && 'ธนาคาร',
+    needFields && !(acct.length >= (bank?.len || 10) && acct.length <= 15) && 'เลขบัญชี',
     needId && !kyc.image && 'รูปบัตร + ลายมือ',
     !kyc.adult && 'ยืนยันอายุ 18+',
     !kyc.consent && 'ติ๊กยินยอม PDPA',
@@ -1889,8 +1891,9 @@ export function SellPage() {
                 <div style={{ marginTop: 18, paddingTop: 14, borderTop: '1.5px dashed var(--line)' }}>
                   <div className="bs-label">📝 ลงทะเบียนผู้ฝากขาย (ครั้งแรกครั้งเดียว)</div>
                   <div className="bs-alert bad"><b>⛔ ร้านรับฝากขายเฉพาะผู้ที่อายุ 18 ปีขึ้นไป</b><br />
-                    {needId ? 'ชื่อบัญชีรับเงินต้องตรงกับบัตรประชาชน'
+                    {!needFields ? 'ร้านโอนเงินเข้าบัญชีที่คุณเคยโอนเติมเหรียญให้ไอดีนี้' : needId ? 'ชื่อบัญชีรับเงินต้องตรงกับบัตรประชาชน'
                       : 'ใช้บัญชีชื่อเดียวกับที่เคยโอนเติมเหรียญให้ไอดีนี้ = อนุมัติเร็ว · ชื่อไม่ตรง/ไม่เคยเติม = รอแอดมินตรวจ'}</div>
+                  {needFields ? (<>
                   <label style={field}><span className="bs-label">ชื่อ-นามสกุล ({needId ? 'ตามบัตรประชาชน' : 'ตรงกับชื่อบัญชีธนาคาร'})</span>
                     <input className="bs-input" style={{ fontSize: 16 }} value={kyc.name} onChange={(e) => setKyc({ ...kyc, name: e.target.value })} /></label>
                   <label style={field}><span className="bs-label">เบอร์โทรศัพท์</span>
@@ -1913,6 +1916,8 @@ export function SellPage() {
                     {kyc.extra.length < 3 && <button type="button" className="bs-btn ghost" onClick={() => setKyc({ ...kyc, extra: [...kyc.extra, ''] })}>+ เพิ่มไอดีเกม</button>}
                   </div>
 
+                  </>) : (
+                    <div className="bs-alert info" style={{ marginTop: 12 }}>✓ ร้านใช้ชื่อและบัญชีที่คุณเคยโอนเติมเหรียญให้ไอดีนี้ ไม่ต้องกรอกเพิ่ม<br />กดลงทะเบียนแล้ว ทักแชทร้านเพื่อยืนยันครั้งแรก</div>)}
                   {needId && <div style={field}><span className="bs-label">📷 รูปยืนยันตัวตน (รูปเดียว)</span>
                     <button type="button" className="bs-btn" style={{ background: 'var(--warn-bg)', color: 'var(--warn)', border: '2px solid var(--warn)' }} onClick={() => setShowExample(true)}>
                       📖 ดูตัวอย่างรูปที่ต้องส่ง</button>
@@ -1942,8 +1947,8 @@ export function SellPage() {
               {err && <div className="bs-alert bad" style={{ marginTop: 12 }}>{err}</div>}
               {needKyc && kycErrors.length > 0 && coins > 0 && <small style={{ display: 'block', marginTop: 12, color: 'var(--muted)' }}>ยังขาด: {kycErrors.join(' · ')}</small>}
               <button type="button" className="bs-btn primary" style={{ marginTop: 14 }} disabled={!ready}
-                onClick={() => (needKyc ? setReviewing(true) : submit())}>
-                {busy ? 'กำลังส่ง...' : checking ? 'กำลังตรวจไอดี...' : needKyc ? 'ถัดไป: ตรวจทานข้อมูล' : '📨 โอนเหรียญแล้ว · ส่งคำขอฝากขาย'}</button>
+                onClick={() => (needKyc && needFields ? setReviewing(true) : submit())}>
+                {busy ? 'กำลังส่ง...' : checking ? 'กำลังตรวจไอดี...' : needKyc ? (needFields ? 'ถัดไป: ตรวจทานข้อมูล' : '📝 ลงทะเบียนผู้ฝากขาย') : '📨 โอนเหรียญแล้ว · ส่งคำขอฝากขาย'}</button>
               <p className="bs-sub" style={{ marginTop: 10, textAlign: 'center' }}>โอนเหรียญเข้าไอดีร้านก่อน แล้วกดส่งคำขอ · ร้านตรวจเหรียญแล้วโอนเงินทดรองเข้าบัญชีที่ลงทะเบียนไว้เท่านั้น</p>
               </>)}
             </>
