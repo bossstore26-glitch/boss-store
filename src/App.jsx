@@ -1567,7 +1567,10 @@ function SellStatus({ req, compact = false }) {
     return () => { alive = false; clearTimeout(timer); document.removeEventListener('visibilitychange', onVis); };
   }, [req.code, req.token]);
   const head = <b>#{req.code} · {req.game === 'siam' ? 'Siam' : 'Royal'} {fmtM(req.coins || 0)}</b>;
-  if (!st || st.status === 'pending') {
+  if (!st) {
+    return (<div className="bs-alert info" style={{ marginTop: 10 }}>{head}<br />กำลังโหลดสถานะ…</div>);
+  }
+  if (st.status === 'pending') {
     return (
       <div className="bs-alert warn" style={{ marginTop: 10 }}>{head}<br />⏳ รอร้านตรวจเหรียญและโอนเงินทดรอง · หน้านี้อัปเดตเอง
         {late && (<>
@@ -1608,7 +1611,15 @@ export function SellPage() {
   const [theme] = useState(() => { try { return localStorage.getItem('bossstore_theme2') === 'light' ? 'light' : 'dark'; } catch { return 'dark'; } });
   useEffect(() => { document.documentElement.classList.toggle('theme-dark', theme === 'dark'); }, [theme]);
   const [game, setGame] = useState('royal');
-  const [gameId, setGameId] = useState('');
+  // 1 ธ.ค. ร้านสั่ง: ไอดีที่เคยใช้ขึ้นเป็นปุ่มเหมือนหน้าซื้อ (ใช้ประวัติเดียวกับหน้าเติมเหรียญ)
+  const [recentIds, setRecentIds] = useState(loadRecent);
+  const [gameId, setGameId] = useState(() => (loadRecent().royal || [])[0] || '');
+  const forgetSellId = (g, id) => setRecentIds((prev) => {
+    const next = { ...prev, [g]: (prev[g] || []).filter((x) => x !== id) }; saveRecent(next); return next;
+  });
+  const rememberSellId = (g, id) => setRecentIds((prev) => {
+    const next = { ...prev, [g]: [id, ...(prev[g] || []).filter((x) => x !== id)].slice(0, RECENT_MAX) }; saveRecent(next); return next;
+  });
   const [coins, setCoins] = useState(0);
   const [custom, setCustom] = useState('');
   const [info, setInfo] = useState(null);
@@ -1644,7 +1655,11 @@ export function SellPage() {
     }, idOk ? 600 : 0);
     return () => { alive = false; clearTimeout(t); };
   }, [game, gameId, idOk, recheck]);
-  useEffect(() => { setCoins(0); setCustom(''); setReviewing(false); }, [game]);
+  useEffect(() => {
+    setCoins(0); setCustom(''); setReviewing(false);
+    // เปลี่ยนเกม → ใช้ไอดีล่าสุดของเกมนั้น (ถ้าช่องว่าง หรือเป็นไอดีจากประวัติ)
+    setGameId((cur) => (!cur || Object.values(recentIds).some((l) => (l || []).includes(cur)) ? (recentIds[game] || [])[0] || '' : cur));
+  }, [game]);  // eslint-disable-line react-hooks/exhaustive-deps
 
   const unit = game === 'siam' ? 100_000_000 : 1_000_000;
   const est = info?.rate && coins ? (coins / unit) * Number(info.rate) : null;
@@ -1724,6 +1739,7 @@ export function SellPage() {
       const d = await (await fetch('/api/sell', { method: 'POST', headers: { 'Content-Type': 'application/json' }, body: JSON.stringify(body) })).json();
       if (d.status === 'ok') {
         if (d.token) saveSellReq({ code: d.code, token: d.token, game, coins, at: Date.now() });
+        rememberSellId(game, gameId);
         setDone(d);
       }
       else if (d.status === 'need_kyc') { setInfo((i) => ({ ...i, registered: false })); setReviewing(false); }
@@ -1844,6 +1860,17 @@ export function SellPage() {
               <label style={field}><span className="bs-label">ไอดีเกมที่จะโอนเหรียญมาฝากขาย</span>
                 <input className="bs-input" inputMode="numeric" maxLength={12} value={gameId} placeholder="เช่น 12345678"
                   onChange={(e) => setGameId(e.target.value.replace(/\D/g, ''))} /></label>
+              {(recentIds[game] || []).length > 0 && (
+                <div className="bs-recent">
+                  <span className="lbl">ไอดีที่เคยใช้</span>
+                  {(recentIds[game] || []).map((id) => (
+                    <span key={id} className={'chip' + (id === gameId ? ' on' : '')}>
+                      <button type="button" className="id" onClick={() => setGameId(id)}>{id}</button>
+                      <button type="button" className="x" aria-label={`ลบไอดี ${id} ออกจากประวัติ`} onClick={() => forgetSellId(game, id)}>×</button>
+                    </span>
+                  ))}
+                </div>
+              )}
               {idOk && info?.open && lookNow.status === 'checking' && (
                 <div className="bs-alert info" style={{ marginTop: 8, display: 'flex', gap: 8, alignItems: 'center' }}>
                   <Loader2 className="w-5 h-5 bs-spin shrink-0" /> กำลังค้นหาไอดีนี้ในเกม...</div>)}
