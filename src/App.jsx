@@ -1547,8 +1547,11 @@ function SellStatus({ req, compact = false }) {
   // 1 ธ.ค. ร้านสั่ง: รอเกิน 5 นาทียังไม่ได้เงิน → ให้ทักเพจ (ปุ่ม LINE / Messenger เหมือนหน้าซื้อ)
   const [t0] = useState(() => req.at || Date.now());
   const [, setNow] = useState(0);
-  useEffect(() => { const t = setInterval(() => setNow((n) => n + 1), 20000); return () => clearInterval(t); }, []);
-  const late = Date.now() - t0 > 5 * 60 * 1000;
+  // 2 ธ.ค. ร้านสั่ง: นับถอยหลัง 5 นาที (เดินทุกวินาที) ครบแล้วโชว์ปุ่มทักเพจ/LINE
+  useEffect(() => { const t = setInterval(() => setNow((n) => n + 1), 1000); return () => clearInterval(t); }, []);
+  const left = Math.max(0, Math.ceil((t0 + 5 * 60 * 1000 - Date.now()) / 1000));
+  const late = left === 0;
+  const mmss = `${Math.floor(left / 60)}:${String(left % 60).padStart(2, '0')}`;
   useEffect(() => {
     let alive = true, timer;
     const tick = async () => {
@@ -1573,6 +1576,11 @@ function SellStatus({ req, compact = false }) {
   if (st.status === 'pending') {
     return (
       <div className="bs-alert warn" style={{ marginTop: 10 }}>{head}<br />⏳ รอร้านตรวจเหรียญและโอนเงินทดรอง · หน้านี้อัปเดตเอง
+        {!late && (
+          <div style={{ display: 'flex', alignItems: 'center', justifyContent: 'space-between', gap: 10, marginTop: 10 }}>
+            <small>ร้านจะทำรายการภายใน · ถ้าเกินเวลา ทักแชทร้านได้</small>
+            <b style={{ font: '800 26px/1 Prompt,sans-serif', fontVariantNumeric: 'tabular-nums' }} aria-live="off">⏱️ {mmss}</b>
+          </div>)}
         {late && (<>
           <div style={{ marginTop: 8 }}><b>รอเกิน 5 นาทีแล้ว? ทักแชทร้านพร้อมรหัส #{req.code}</b></div>
           <div style={{ display: 'flex', gap: 8, marginTop: 8 }}>
@@ -1694,9 +1702,7 @@ export function SellPage() {
     !needFields && !(info?.accounts || []).length && 'ไม่พบบัญชีที่เคยเติม (ทักแชทร้าน)',
     !needFields && (info?.accounts || []).length > 1 && pick === null && 'เลือกบัญชีรับเงิน',
     needId && !kyc.image && 'รูปบัตร + ลายมือ',
-    !kyc.adult && 'ยืนยันอายุ 18+',
-    !kyc.consent && 'ติ๊กยินยอม PDPA',
-    !kyc.accept && 'ติ๊กยอมรับเงื่อนไข',
+    !(kyc.adult && kyc.consent && kyc.accept) && 'ติ๊กยอมรับเงื่อนไข (อายุ 18+ · PDPA · เงื่อนไขฝากขาย)',
   ].filter(Boolean) : [];
   const minOk = coins >= (info?.min_coins || unit);
   // 28 พ.ย. ร้านสั่ง: ค้นไอดีในเกมเหมือนฝั่งซื้อ (จอรับเหรียญ) · ไม่พบ = ห้ามไปต่อ · ค้นไม่ได้ชั่วคราว = ไปต่อได้
@@ -1716,7 +1722,11 @@ export function SellPage() {
   }, [game, gameId, idOk, info?.open]);
   const lookNow = look.key === `${game}:${gameId}` ? look : { status: '', image: '' };
   const idNotFound = ['not_found', 'low_vip'].includes(lookNow.status);  // low_vip: Royal ต้อง VIP5 ขึ้นไป (28 พ.ย.)
-  const ready = info?.open && idOk && minOk && !kycErrors.length && !busy && !idNotFound && lookNow.status !== 'checking'
+  // 2 ธ.ค. (สเปก UX): ไอดีใช้ไม่ได้ (VIP ไม่ถึง/ไม่พบ/ไม่เคยเติม) → ซ่อนจำนวน+ลงทะเบียน · ยังไม่ลงทะเบียน (ต้องทักเพจยืนยันก่อน)
+  // → ลงทะเบียนอย่างเดียว ยังไม่ถามจำนวน (บอทไม่สร้างคำขอตอนลงทะเบียนอยู่แล้ว ส่งจำนวนขั้นต่ำไปให้ผ่านการตรวจเฉยๆ)
+  const blocked = noBuy || idNotFound;
+  const regOnly = needKyc && !!info?.first_verify;
+  const ready = info?.open && idOk && (regOnly || minOk) && !kycErrors.length && !busy && !idNotFound && lookNow.status !== 'checking'
     && !noBuy && !showVerify;
 
   const pickImage = async (e) => {
@@ -1731,7 +1741,7 @@ export function SellPage() {
   const submit = async () => {
     setErr(''); setBusy(true);
     try {
-      const body = { game, game_id: gameId, coins: String(coins) };
+      const body = { game, game_id: gameId, coins: String(regOnly ? (info?.min_coins || unit) : coins) };
       if (needKyc) {
         body.kyc = { name: kyc.name.trim(), phone, national_id: needId ? kyc.nid : '', bank: kyc.bank, account: acct, image: needId ? kyc.image : '',
           extra_ids: extraIds, account_pick: needFields ? undefined : (pick ?? info?.accounts?.[0]?.i), adult: kyc.adult, consent: kyc.consent, accept: info.terms_version };
@@ -1840,14 +1850,14 @@ export function SellPage() {
                   <div style={{ font: '800 24px/1.2 Prompt,sans-serif' }}>{[gameId, ...extraIds].join(' · ')}</div>
                 </div>
               </div>
-              {shopIdBox}
+              {!info?.first_verify && shopIdBox}
               {err && <div className="bs-alert bad" style={{ marginTop: 12 }}>{err}</div>}
               <div style={{ display: 'grid', gridTemplateColumns: '1fr 2fr', gap: 10, marginTop: 16 }}>
                 <button type="button" className="bs-btn ghost" onClick={() => setReviewing(false)}>✏️ แก้ไข</button>
                 <button type="button" className="bs-btn primary" disabled={busy} onClick={submit}>{busy ? 'กำลังส่ง...' : '✅ ถูกต้อง · ส่งคำขอฝากขาย'}</button>
               </div>
             </div>
-          ) : (
+          ) : info && !info.open && !checking ? null : (
             <>
               <div style={field}>
                 <div className="bs-label">เกม</div>
@@ -1915,11 +1925,12 @@ export function SellPage() {
                 แอดมินยืนยันแล้ว · ตรวจอีกครั้ง</button>
             </div>
               )}
-              {!showVerify && (<>
+              {!showVerify && !blocked && (<>
               {info?.rules?.length > 0 && (
                 <div className="bs-alert warn" style={{ marginTop: 14 }}><b>⚠️ กติกาเกมก่อนฝากขาย</b>
                   {info.rules.map((r, i) => <div key={i}>• {r}</div>)}</div>)}
 
+              {!regOnly && (<>
               <div style={field}>
                 <div className="bs-label">จำนวนเหรียญที่ต้องการฝากขาย</div>
                 {/* 29 พ.ย. ร้านสั่ง: ช่องกรอกจำนวนอยู่บน ปุ่มเลือกแพ็กอยู่ล่าง */}
@@ -1927,7 +1938,7 @@ export function SellPage() {
                 <input className="bs-input" inputMode="numeric" enterKeyHint="next" style={{ fontSize: 16 }} value={custom}
                   onKeyDown={(e) => { if (e.key === 'Enter') e.currentTarget.blur(); }}
                   onBlur={() => { if (coins >= (info?.min_coins || unit)) goNext(); }}
-                  placeholder={`จำนวนอื่น เช่น ${game === 'siam' ? '750,000,000' : '7,500,000'} (ขั้นต่ำ ${(info?.min_coins || unit).toLocaleString()})`}
+                  placeholder={`กรอกจำนวนเหรียญ (ขั้นต่ำ ${(info?.min_coins || unit).toLocaleString()})`}
                   onChange={(e) => {
                     const d = e.target.value.replace(/\D/g, '').replace(/^0+/, '').slice(0, 13);
                     setCustom(d ? Number(d).toLocaleString('en-US') : ''); setCoins(d ? Number(d) : 0);
@@ -1953,6 +1964,7 @@ export function SellPage() {
                   <div style={{ font: '800 20px/1.3 Prompt,sans-serif' }}>{est ? <>เงินทดรองที่จะได้รับประมาณ {fmtBaht(est)} บาท</> : <>ฝากขาย {fmtM(coins)} เหรียญ</>}</div>
                   <small style={{ color: 'var(--muted)' }}>{coins.toLocaleString()} เหรียญ · หักค่าบริการแล้ว · ร้านโอนเข้าบัญชีที่ลงทะเบียนไว้ของคุณ</small>
                 </div>)}
+              </>)}
 
               {needKyc && (
                 <div style={{ marginTop: 18, paddingTop: 14, borderTop: '1.5px dashed var(--line)' }}>
@@ -2010,18 +2022,13 @@ export function SellPage() {
                     {kyc.image && <img src={kyc.image} alt="รูปที่แนบ" style={{ width: '100%', borderRadius: 12 }} />}
                   </div>}
 
-                  <label style={{ display: 'flex', gap: 10, alignItems: 'flex-start', marginTop: 14, fontSize: 14 }}>
-                    <input type="checkbox" checked={kyc.adult} onChange={(e) => setKyc({ ...kyc, adult: e.target.checked })} style={{ width: 20, height: 20, marginTop: 2, flex: 'none' }} />
-                    <span>ข้าพเจ้าอายุ 18 ปีขึ้นไป</span></label>
-                  <label style={{ display: 'flex', gap: 10, alignItems: 'flex-start', marginTop: 10, fontSize: 14 }}>
-                    <input type="checkbox" checked={kyc.consent} onChange={(e) => setKyc({ ...kyc, consent: e.target.checked })} style={{ width: 20, height: 20, marginTop: 2, flex: 'none' }} />
-                    <span>{needId
-                      ? 'ข้าพเจ้ายินยอมให้ร้านเก็บสำเนาบัตรประชาชน ชื่อ เบอร์โทร และบัญชีรับเงิน เพื่อยืนยันตัวตน ป้องกันการทุจริต และเป็นหลักฐานทางบัญชี ตาม พ.ร.บ.คุ้มครองข้อมูลส่วนบุคคล พ.ศ. 2562 (รูปถูกเข้ารหัส เปิดดูได้เฉพาะแอดมิน และบันทึกทุกครั้ง)'
-                      : 'ข้าพเจ้ายินยอมให้ร้านเก็บชื่อ เบอร์โทร และบัญชีรับเงิน เพื่อยืนยันตัวตน ป้องกันการทุจริต และเป็นหลักฐานทางบัญชี ตาม พ.ร.บ.คุ้มครองข้อมูลส่วนบุคคล พ.ศ. 2562'}</span></label>
                   <div className="bs-alert info" style={{ marginTop: 14, maxHeight: 200, overflowY: 'auto', whiteSpace: 'pre-wrap' }}><b>เงื่อนไขฝากขาย</b><br />{info.terms}</div>
-                  <label style={{ display: 'flex', gap: 10, alignItems: 'flex-start', marginTop: 10, fontSize: 14 }}>
-                    <input type="checkbox" checked={kyc.accept} onChange={(e) => setKyc({ ...kyc, accept: e.target.checked })} style={{ width: 20, height: 20, marginTop: 2, flex: 'none' }} />
-                    <span>ข้าพเจ้าอ่านและยอมรับเงื่อนไขฝากขายข้างต้น</span></label>
+                  {/* 2 ธ.ค. (สเปก UX): รวม 3 ช่อง (18+ / PDPA / เงื่อนไข) เหลือช่องเดียว · ส่งค่าเดิมครบ 3 ตัวให้บอท */}
+                  <label style={{ display: 'flex', gap: 10, alignItems: 'flex-start', marginTop: 12, fontSize: 14 }}>
+                    <input type="checkbox" checked={kyc.adult && kyc.consent && kyc.accept}
+                      onChange={(e) => setKyc({ ...kyc, adult: e.target.checked, consent: e.target.checked, accept: e.target.checked })}
+                      style={{ width: 20, height: 20, marginTop: 2, flex: 'none' }} />
+                    <span>ข้าพเจ้ามีอายุ 18 ปีขึ้นไป ยินยอมให้เก็บข้อมูลตาม PDPA{needId ? ' (รวมสำเนาบัตรประชาชน เข้ารหัส เปิดดูได้เฉพาะแอดมิน)' : ''} และยอมรับเงื่อนไขการฝากขายข้างต้น</span></label>
                 </div>
               )}
 
@@ -2029,14 +2036,16 @@ export function SellPage() {
               {err && <div className="bs-alert bad" style={{ marginTop: 12 }}>{err}</div>}
               {/* 1 ธ.ค. ร้านถาม "ทำไมกดลงทะเบียนไม่ได้" → บอกทุกข้อที่ยังขาด (รวมจำนวนเหรียญ) ตัวแดง */}
               {info?.open && idOk && !busy && !checking && !ready && !idNotFound && !noBuy && (() => {
-                const miss = [!(coins > 0) && 'ใส่จำนวนเหรียญ (หรือกดปุ่ม 1M / 5M …)', coins > 0 && !minOk && 'จำนวนเหรียญถึงขั้นต่ำ',
-                  ...kycErrors].filter(Boolean);
+                const miss = [!regOnly && !(coins > 0) && 'ใส่จำนวนเหรียญ (หรือกดปุ่ม 1M / 5M …)',
+                  !regOnly && coins > 0 && !minOk && 'จำนวนเหรียญถึงขั้นต่ำ', ...kycErrors].filter(Boolean);
                 return miss.length ? <div className="bs-alert bad" style={{ marginTop: 12 }}>⚠️ ยังขาด: {miss.join(' · ')}</div> : null;
               })()}
               <button type="button" className="bs-btn primary" style={{ marginTop: 14 }} disabled={!ready}
                 onClick={() => (needKyc && needFields ? setReviewing(true) : submit())}>
                 {busy ? 'กำลังส่ง...' : checking ? 'กำลังตรวจไอดี...' : needKyc ? (needFields ? 'ถัดไป: ตรวจทานข้อมูล' : '📝 ลงทะเบียนผู้ฝากขาย') : '📨 โอนเหรียญแล้ว · ส่งคำขอฝากขาย'}</button>
-              <p className="bs-sub" style={{ marginTop: 10, textAlign: 'center' }}>โอนเหรียญเข้าไอดีร้านก่อน แล้วกดส่งคำขอ · ร้านตรวจเหรียญแล้วโอนเงินทดรองเข้าบัญชีที่ลงทะเบียนไว้เท่านั้น</p>
+              <p className="bs-sub" style={{ marginTop: 10, textAlign: 'center' }}>{regOnly
+                ? 'ลงทะเบียนครั้งแรก แล้วทักแชทร้านเพื่อยืนยัน · ยังไม่ต้องโอนเหรียญ'
+                : 'โอนเหรียญเข้าไอดีร้านก่อน แล้วกดส่งคำขอ · ร้านตรวจเหรียญแล้วโอนเงินทดรองเข้าบัญชีที่ลงทะเบียนไว้เท่านั้น'}</p>
               </>)}
             </>
           )}
