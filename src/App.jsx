@@ -1560,7 +1560,7 @@ function SellStatus({ req, compact = false }) {
           body: JSON.stringify({ action: 'status', code: req.code, token: req.token }) })).json();
         if (!alive) return;
         setSt(d);
-        if (d.status === 'paid' || d.status === 'rejected' || d.status === 'unknown') return; // จบแล้ว ไม่ถามต่อ
+        if (['paid', 'rejected', 'unknown', 'cancelled'].includes(d.status)) return; // จบแล้ว ไม่ถามต่อ
       } catch { /* ลองใหม่รอบหน้า */ }
       if (alive) timer = setTimeout(tick, document.hidden ? 60000 : 5000);  // 1 ธ.ค. ร้านสั่ง: สลิปขึ้นเร็วขึ้น (เดิม 15 วิ)
     };
@@ -1570,6 +1570,18 @@ function SellStatus({ req, compact = false }) {
     return () => { alive = false; clearTimeout(timer); document.removeEventListener('visibilitychange', onVis); };
   }, [req.code, req.token]);
   const head = <b>#{req.code} · {req.game === 'siam' ? 'Siam' : 'Royal'} {fmtM(req.coins || 0)}</b>;
+  // 2 ธ.ค. ร้านสั่ง: ลูกค้ายกเลิกคำขอเองได้ (พิมพ์จำนวนผิด ยังไม่โอน) — เฉพาะที่ยังรอ · บอทแจ้งร้านให้
+  const [askCancel, setAskCancel] = useState(false);
+  const [cancelErr, setCancelErr] = useState('');
+  const cancelReq = async () => {
+    setCancelErr('');
+    try {
+      const d = await (await fetch('/api/sell', { method: 'POST', headers: { 'Content-Type': 'application/json' },
+        body: JSON.stringify({ action: 'cancel', code: req.code, token: req.token }) })).json();
+      if (d.status === 'cancelled') setSt({ status: 'cancelled' });
+      else { setCancelErr(d.message || 'ยกเลิกไม่ได้ กรุณาทักแชทร้าน'); setAskCancel(false); }
+    } catch { setCancelErr('เชื่อมต่อร้านไม่ได้ ลองใหม่'); }
+  };
   if (!st) {
     return (<div className="bs-alert info" style={{ marginTop: 10 }}>{head}<br />กำลังโหลดสถานะ…</div>);
   }
@@ -1590,7 +1602,23 @@ function SellStatus({ req, compact = false }) {
             </a>
           </div>
         </>)}
+        {!askCancel ? (
+          <button type="button" onClick={() => setAskCancel(true)}
+            style={{ display: 'block', margin: '10px 0 0 auto', background: 'none', border: 0, color: 'var(--muted)', fontSize: 13, textDecoration: 'underline', cursor: 'pointer' }}>
+            ยกเลิกคำขอนี้</button>
+        ) : (
+          <div style={{ marginTop: 10, padding: 10, borderRadius: 10, border: '1px solid var(--line)', background: 'var(--card)' }}>
+            <small>ยกเลิกคำขอ #{req.code} ใช่ไหม? <b>ถ้าโอนเหรียญเข้าร้านไปแล้ว อย่ายกเลิก</b> ให้ทักแชทร้านแทน</small>
+            <div style={{ display: 'grid', gridTemplateColumns: '1fr 1fr', gap: 8, marginTop: 8 }}>
+              <button type="button" className="bs-btn ghost" style={{ padding: '8px 10px', fontSize: 14 }} onClick={() => setAskCancel(false)}>ไม่ยกเลิก</button>
+              <button type="button" className="bs-btn" style={{ padding: '8px 10px', fontSize: 14, background: 'var(--bad)', color: '#fff' }} onClick={cancelReq}>ยืนยันยกเลิก</button>
+            </div>
+          </div>)}
+        {cancelErr && <small style={{ display: 'block', marginTop: 6, color: 'var(--bad)' }}>{cancelErr}</small>}
       </div>);
+  }
+  if (st.status === 'cancelled') {
+    return (<div className="bs-alert info" style={{ marginTop: 10, opacity: 0.85 }}>{head}<br />🚫 ยกเลิกคำขอแล้ว · ส่งคำขอใหม่ได้ด้านล่าง</div>);
   }
   if (st.status === 'rejected') {
     return (<div className="bs-alert bad" style={{ marginTop: 10 }}>{head}<br />❌ ไม่ผ่านการตรวจ กรุณาทักแชทเพจ BOSS STORE</div>);
