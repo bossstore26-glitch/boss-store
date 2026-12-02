@@ -1902,8 +1902,11 @@ export function SellPage() {
                 <div className="bs-label">เกม</div>
                 <div style={{ display: 'grid', gridTemplateColumns: '1fr 1fr', gap: 8 }}>
                   {['royal', 'siam'].map((g) => (
+                    // 2 ธ.ค. ร้านสั่ง: ปุ่มเลือกเกมหน้าตาเหมือนหน้าเติมเหรียญ (จุดสี + ป้าย "เลือกอยู่" + บรรทัดรอง)
                     <button key={g} type="button" className="bs-opt" role="radio" aria-checked={game === g} onClick={() => setGame(g)}>
-                      <b>{g === 'siam' ? 'Siam' : 'Royal Game'}</b></button>))}
+                      {game === g && <span className="bs-tag">เลือกอยู่</span>}
+                      <b><span className="bs-gdot" style={{ background: g === 'siam' ? 'var(--siam)' : 'var(--royal)' }} />{g === 'siam' ? 'Siam' : 'Royal'}</b>
+                      <span className="s">ขั้นต่ำ {g === 'siam' ? '100M' : '1M'}</span></button>))}
                 </div>
               </div>
               <label style={field}><span className="bs-label">ไอดีเกมที่จะโอนเหรียญมาฝากขาย</span>
