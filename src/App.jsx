@@ -1561,6 +1561,7 @@ function SellStatus({ req, compact = false }) {
         if (!alive) return;
         setSt(d);
         if (['paid', 'rejected', 'unknown', 'cancelled'].includes(d.status)) return; // จบแล้ว ไม่ถามต่อ
+        if (d.status === 'expired' && alive) { timer = setTimeout(tick, 60000); return; }  // หมดอายุ: ร้านยังจ่ายได้ เช็กห่างๆ
       } catch { /* ลองใหม่รอบหน้า */ }
       if (alive) timer = setTimeout(tick, document.hidden ? 60000 : 5000);  // 1 ธ.ค. ร้านสั่ง: สลิปขึ้นเร็วขึ้น (เดิม 15 วิ)
     };
@@ -1615,6 +1616,16 @@ function SellStatus({ req, compact = false }) {
             </div>
           </div>)}
         {cancelErr && <small style={{ display: 'block', marginTop: 6, color: 'var(--bad)' }}>{cancelErr}</small>}
+      </div>);
+  }
+  if (st.status === 'expired') {  // 2 ธ.ค. ร้านสั่ง: ค้างเกิน 24 ชม. หมดอายุ
+    return (
+      <div className="bs-alert info" style={{ marginTop: 10 }}>{head}<br />⌛ คำขอหมดอายุ (เกิน 24 ชม.)
+        <div style={{ marginTop: 6 }}><small>ถ้าโอนเหรียญเข้าร้านไปแล้ว ทักแชทร้านพร้อมรหัส #{req.code} · ถ้ายังไม่โอน ส่งคำขอใหม่ได้เลย</small></div>
+        <div style={{ display: 'flex', gap: 8, marginTop: 8 }}>
+          <a className="bs-btn" style={{ flex: 1, background: '#06C755', color: '#fff', padding: '8px 10px' }} href={LINE_OA_URL} target="_blank" rel="noopener noreferrer">LINE</a>
+          <a className="bs-btn" style={{ flex: 1, background: '#0084FF', color: '#fff', padding: '8px 10px' }} href={MESSENGER_URL} target="_blank" rel="noopener noreferrer">Messenger</a>
+        </div>
       </div>);
   }
   if (st.status === 'cancelled') {
