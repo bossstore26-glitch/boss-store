@@ -23,8 +23,8 @@ export default async function handler(req, res) {
     }
     const b = req.body || {};
     // 28 พ.ย.: ถามสถานะคำขอ (โอนเงินแล้ว + สลิป) · รหัสลับส่งใน body ไม่ใส่ใน URL
-    if (b.action === 'status') {
-      const r = await fetch(`${base}/shop/sell/status`, {
+    if (b.action === 'status' || b.action === 'cancel') {  // 2 ธ.ค.: cancel = ลูกค้ายกเลิกคำขอเอง (ยังไม่จ่าย)
+      const r = await fetch(`${base}/shop/sell/${b.action === 'cancel' ? 'cancel' : 'status'}`, {
         method: 'POST', headers: { 'Content-Type': 'application/json' },
         body: JSON.stringify({ code: String(b.code ?? '').toUpperCase().slice(0, 8), token: String(b.token ?? '').slice(0, 64) }),
         signal: AbortSignal.timeout(15000),
