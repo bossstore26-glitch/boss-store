@@ -637,8 +637,12 @@ html.theme-dark .bs-amount{border:1px solid var(--line)}
 .bs-amount .coins{margin-top:7px;padding-top:7px;border-top:1px dashed #4a433a;font:700 14px/1.3 Prompt,sans-serif;color:var(--gold)}
 .bs-amount .note{font-size:11.5px;color:#9b9284;margin-top:2px}
 .bs-chips{display:grid;grid-template-columns:repeat(5,1fr);gap:6px;margin-top:9px}
-.bs-chipbtn{background:var(--chip);color:var(--chip-ink);border:0;border-radius:10px;padding:8px 0;font:700 13px/1 Prompt,sans-serif;cursor:pointer}
-.bs-chipbtn[aria-pressed="true"]{background:var(--accent);color:#fff}
+.bs-chipbtn{background:var(--chip);color:var(--chip-ink);border:0;border-radius:10px;padding:7px 2px;font:700 13px/1.1 Prompt,sans-serif;cursor:pointer;display:flex;flex-direction:column;align-items:center;justify-content:center}
+.bs-chipbtn small{display:block;font:600 10px/1.2 "IBM Plex Sans Thai",sans-serif;opacity:.72;margin-top:2px}
+.bs-chipbtn.best{box-shadow:inset 0 0 0 1.5px color-mix(in srgb,var(--gold) 70%,transparent)}
+.bs-chipbtn[aria-pressed="true"]{background:var(--accent);color:#fff;box-shadow:none}
+.bs-chipbtn[aria-pressed="true"] small{opacity:.92}
+.bs-promo-tag{display:inline-flex;align-items:center;padding:2px 8px;border-radius:999px;background:rgba(76,198,138,.2);color:#7ef0b5;font:700 11.5px/1.3 Prompt,sans-serif}
 .bs-link{background:none;border:0;color:var(--ink);text-decoration:underline;text-underline-offset:4px;font-size:13px;cursor:pointer}
 .bs-link.muted{color:var(--muted)}
 .bs-pkg{display:grid;grid-template-columns:repeat(2,1fr);gap:6px;margin-top:8px}
@@ -1490,8 +1494,50 @@ function sellCoins(text) {
   return n > 0 ? Math.round(n) : 0;
 }
 
-const fmtM = (coins) => `${(coins / 1_000_000).toLocaleString()}M`;
+const fmtM = (coins) => `${Number((coins / 1_000_000).toFixed(2)).toLocaleString()}M`;
 const fmtBaht = (v) => Number(v).toLocaleString(undefined, { maximumFractionDigits: 2 });
+
+async function saveSlipImage(src, filename, showPreview) {
+  const mobile = /Android|iPhone|iPad|iPod/i.test(navigator.userAgent);
+  try {
+    const res = await fetch(src);
+    const blob = await res.blob();
+    if (!mobile) {
+      const url = URL.createObjectURL(blob);
+      const a = document.createElement('a');
+      a.href = url;
+      a.download = filename;
+      a.click();
+      setTimeout(() => URL.revokeObjectURL(url), 2000);
+      return;
+    }
+    const file = new File([blob], filename, { type: blob.type || 'image/jpeg' });
+    if (navigator.canShare && navigator.canShare({ files: [file] })) {
+      await navigator.share({ files: [file] });
+      return;
+    }
+  } catch (e) {
+    if (e && e.name === 'AbortError') return;
+  }
+  showPreview(src);
+}
+
+function SlipPreview({ src, onClose }) {
+  if (!src) return null;
+  return (
+    <div
+      className="fixed inset-0 z-50 bg-black/85 flex flex-col items-center justify-center px-4"
+      role="dialog"
+      aria-modal="true"
+      aria-label="บันทึกรูปสลิป"
+      onClick={onClose}
+    >
+      <img src={src} alt="สลิปโอนเงิน" className="max-w-xs w-full max-h-[75vh] object-contain bg-white rounded-2xl p-2" onClick={(e) => e.stopPropagation()} />
+      <p className="mt-4 text-white text-center font-bold">กดค้างที่รูป แล้วเลือก "บันทึกรูปภาพ"</p>
+      <button type="button" onClick={onClose} className="mt-4 text-white underline underline-offset-4">ปิด</button>
+    </div>
+  );
+}
 
 // ภาพตัวอย่าง: บัตรประชาชนตัวจริง + กระดาษขาวเขียนมือ ในรูปเดียว (วาดเป็น SVG ไม่มีข้อมูลคนจริง)
 function SellExample() {
@@ -1571,11 +1617,16 @@ function SellStatus({ req, compact = false, hideDone = false, payTo = '', estThb
     document.addEventListener('visibilitychange', onVis);
     return () => { alive = false; clearTimeout(timer); document.removeEventListener('visibilitychange', onVis); };
   }, [req.code, req.token]);
+  const [slipPreview, setSlipPreview] = useState(null);
   const head = <b>#{req.code} · {req.game === 'siam' ? 'Siam' : 'Royal'} {fmtM(req.coins || 0)}</b>;
   // 3 ธ.ค. ร้านสั่ง: ยอด + บัญชีรับเงิน อยู่ในกล่องเดียวกับนาฬิกา (ไม่ต้องมีกล่องเขียวซ้ำ)
-  const amt = estThb ?? st?.est_thb;
-  const payLine = (amt || payTo) ? (
-    <div style={{ marginTop: 6 }}>💸 {amt ? <>ยอดที่จะได้รับ <b>{fmtBaht(amt)} บาท</b></> : 'ร้านโอนเงินทดรอง'}{payTo ? <> · เข้าบัญชี <b>{payTo}</b></> : ''}</div>
+  const effectivePayTo = payTo || req.payTo || st?.bank_hint || '';
+  const amt = estThb ?? req.estThb ?? st?.est_thb;
+  const payLine = (amt || effectivePayTo) ? (
+    <div style={{ marginTop: 8, padding: '8px 10px', borderRadius: 10, background: 'rgba(0,0,0,.18)', display: 'grid', gap: 3, fontSize: 13 }}>
+      {amt ? <div style={{ display: 'flex', justifyContent: 'space-between', gap: 8 }}><span style={{ opacity: .82 }}>เงินทดรองที่จะได้รับ</span><b style={{ color: 'var(--good)' }}>{fmtBaht(amt)} บาท</b></div> : null}
+      {effectivePayTo ? <div style={{ display: 'flex', justifyContent: 'space-between', gap: 8 }}><span style={{ opacity: .82 }}>เข้าบัญชี</span><b>{effectivePayTo}</b></div> : null}
+    </div>
   ) : null;
   // 2 ธ.ค. ร้านสั่ง: ลูกค้ายกเลิกคำขอเองได้ (พิมพ์จำนวนผิด ยังไม่โอน) — เฉพาะที่ยังรอ · บอทแจ้งร้านให้
   const [askCancel, setAskCancel] = useState(false);
@@ -1648,17 +1699,26 @@ function SellStatus({ req, compact = false, hideDone = false, payTo = '', estThb
   }
   if (st.status === 'pending') {
     return (
-      <div className="bs-alert warn" style={{ marginTop: 10 }}>{head}<br />⏳ รอร้านตรวจเหรียญและโอนเงินทดรอง · หน้านี้อัปเดตเอง
+      <div className="bs-alert warn" style={{ marginTop: 10 }}>
+        <div style={{ display: 'flex', justifyContent: 'space-between', alignItems: 'center', gap: 8, flexWrap: 'wrap' }}>
+          <span>⏳ <b>กำลังตรวจเหรียญและโอนเงิน</b></span>
+          <span style={{ fontSize: 12.5, opacity: .85 }}>{head}</span>
+        </div>
         {payLine}
-        {!late && (<>
-          <div style={{ display: 'flex', alignItems: 'center', justifyContent: 'space-between', gap: 10, marginTop: 10 }}>
-            <b style={{ whiteSpace: 'nowrap' }}>ทำรายการภายใน</b>
-            <b style={{ font: '800 26px/1 Prompt,sans-serif', fontVariantNumeric: 'tabular-nums', whiteSpace: 'nowrap' }} aria-live="off">⏱️ {mmss}</b>
+        {!late && (
+          <div style={{ marginTop: 10, textAlign: 'center', paddingTop: 8, borderTop: '1px dashed color-mix(in srgb,var(--warn) 35%,transparent)' }}>
+            <div style={{ fontSize: 12.5, opacity: .85 }}>ทำรายการภายใน</div>
+            <div style={{ font: '800 28px/1.15 Prompt,sans-serif', fontVariantNumeric: 'tabular-nums', whiteSpace: 'nowrap', marginTop: 2 }} aria-live="off">⏱️ {mmss} นาที</div>
+            <small style={{ display: 'block', marginTop: 4, opacity: .85 }}>หน้านี้จะอัปเดตและโชว์สลิปให้อัตโนมัติ</small>
+            <small style={{ display: 'block', marginTop: 6 }}>หากเกินเวลา ทักแชทร้านพร้อมรหัส <b>#{req.code}</b> ได้เลย</small>
+            <div style={{ display: 'flex', gap: 8, marginTop: 8 }}>
+              <a className="bs-btn" style={{ flex: 1, background: '#06C755', color: '#fff', padding: '8px 10px', fontSize: 13.5 }} href={LINE_OA_URL} target="_blank" rel="noopener noreferrer">ทัก LINE</a>
+              <a className="bs-btn" style={{ flex: 1, background: '#0084FF', color: '#fff', padding: '8px 10px', fontSize: 13.5 }} href={MESSENGER_URL} target="_blank" rel="noopener noreferrer">ทัก Messenger</a>
+            </div>
           </div>
-          <small style={{ display: 'block', marginTop: 4 }}>หากเกินเวลา ทักแชทร้านได้เลย</small>
-        </>)}
+        )}
         {late && (<>
-          <div style={{ marginTop: 8 }}><b>รอเกิน 5 นาทีแล้ว? ทักแชทร้านพร้อมรหัส #{req.code}</b></div>
+          <div style={{ marginTop: 10 }}><b>รอเกิน 5 นาทีแล้ว? ทักแชทร้านพร้อมรหัส #{req.code}</b></div>
           <div style={{ display: 'flex', gap: 8, marginTop: 8 }}>
             <a className="bs-btn" style={{ flex: 1, background: '#06C755', color: '#fff' }} href={LINE_OA_URL} target="_blank" rel="noopener noreferrer">LINE</a>
             <a className="bs-btn" style={{ flex: 1, background: '#0084FF', color: '#fff' }} href={MESSENGER_URL} target="_blank" rel="noopener noreferrer">
@@ -1669,11 +1729,11 @@ function SellStatus({ req, compact = false, hideDone = false, payTo = '', estThb
         {/* 3 ธ.ค. ร้านสั่ง: ลูกค้ากดส่งเหรียญเรียบร้อยแล้ว = เหรียญอยู่ที่ร้าน → ไม่มีปุ่มยกเลิก (กันมือลั่น) */}
         {st.transferred === true ? null : !askCancel ? (
           <button type="button" onClick={() => setAskCancel(true)}
-            style={{ display: 'block', margin: '18px 0 0 auto', background: 'none', border: 0, color: 'var(--muted)', fontSize: 13, textDecoration: 'underline', cursor: 'pointer' }}>
-            ยกเลิกคำขอนี้</button>
+            style={{ display: 'block', margin: '14px auto 0', background: 'none', border: 0, color: 'var(--muted)', fontSize: 12.5, textDecoration: 'underline', cursor: 'pointer' }}>
+            ยังไม่ได้โอนเหรียญ? ยกเลิกคำขอนี้</button>
         ) : (
           <div style={{ marginTop: 10, padding: 10, borderRadius: 10, border: '1px solid var(--line)', background: 'var(--card)' }}>
-            <small>ยกเลิกคำขอ #{req.code} ใช่ไหม? <b>ถ้าโอนเหรียญเข้าร้านไปแล้ว อย่ายกเลิก</b> ให้ทักแชทร้านแทน</small>
+            <small>⚠️ <b>หากคุณโอนเหรียญในเกมให้ร้านแล้ว ห้ามกดยกเลิกคำขอนี้</b> — กดยืนยันเฉพาะกรณียังไม่ได้โอนเหรียญเท่านั้น (คำขอ #{req.code})</small>
             <div style={{ display: 'grid', gridTemplateColumns: '1fr 1fr', gap: 8, marginTop: 8 }}>
               <button type="button" className="bs-btn ghost" style={{ padding: '8px 10px', fontSize: 14 }} onClick={() => setAskCancel(false)}>ไม่ยกเลิก</button>
               <button type="button" className="bs-btn" style={{ padding: '8px 10px', fontSize: 14, background: 'var(--bad)', color: '#fff' }} onClick={cancelReq}>ยืนยันยกเลิก</button>
@@ -1699,20 +1759,45 @@ function SellStatus({ req, compact = false, hideDone = false, payTo = '', estThb
     return (<div className="bs-alert bad" style={{ marginTop: 10 }}>{head}<br />❌ ไม่ผ่านการตรวจ กรุณาทักแชทเพจ BOSS STORE</div>);
   }
   if (st.status === 'paid') {
+    const paidAmt = st.amount != null ? `${Number(st.amount).toLocaleString(undefined, { minimumFractionDigits: 2 })} บาท` : '';
     return (
-      <div className="bs-alert good" style={{ marginTop: 10 }}>{head}<br />
-        <b>✅ โอนเงินแล้ว{st.amount != null ? ` ${Number(st.amount).toLocaleString(undefined, { minimumFractionDigits: 2 })} บาท` : ''}</b>
-        {st.paid_at ? <> · {st.paid_at}</> : null}{st.ref ? <><br /><small>เลขอ้างอิง {st.ref}</small></> : null}
-        {compact && (st.slip || st.coins_image) && (
-          <button type="button" className="bs-btn ghost" style={{ marginTop: 8, padding: '8px 12px', fontSize: 14 }} onClick={() => setShowImg((v) => !v)}>
-            {showImg ? 'ซ่อนสลิป ▲' : '🧾 ดูสลิปโอนเงิน ▼'}</button>)}
-        {showImg && st.coins_image && (<>
-          <small style={{ display: 'block', marginTop: 8 }}>🎮 ร้านรับเหรียญในเกมแล้ว</small>
-          <img src={st.coins_image} alt={`รายการรับเหรียญ #${req.code}`} style={{ display: 'block', width: '100%', marginTop: 4, borderRadius: 8 }} />
-        </>)}
-        {showImg && st.slip && <><small style={{ display: 'block', marginTop: 8 }}>💸 สลิปโอนเงิน</small>
-          <img src={st.slip} alt={`สลิปโอนเงิน #${req.code}`} style={{ display: 'block', width: '100%', marginTop: 4, borderRadius: 10 }} /></>}
-      </div>
+      <>
+        <SlipPreview src={slipPreview} onClose={() => setSlipPreview(null)} />
+        <div className="bs-alert good" style={{ marginTop: 10 }}>
+          {!compact ? (
+            <div style={{ textAlign: 'center', marginBottom: 8 }}>
+              <div style={{ fontSize: 26, lineHeight: 1.1 }} aria-hidden="true">🎉</div>
+              <b style={{ display: 'block', font: '800 18px/1.3 Prompt,sans-serif', marginTop: 4 }}>โอนเงินเรียบร้อยแล้ว!</b>
+              {paidAmt && <div style={{ font: '800 24px/1.2 Prompt,sans-serif', color: 'var(--ink)', marginTop: 2 }}>{paidAmt}</div>}
+              <div style={{ fontSize: 12.5, marginTop: 4, opacity: .9 }}>
+                {effectivePayTo ? <>เข้าบัญชี <b>{effectivePayTo}</b> · </> : null}
+                {req.game === 'siam' ? 'Siam' : 'Royal'} {fmtM(req.coins || 0)} (#{req.code})
+              </div>
+              {st.paid_at && <small style={{ display: 'block', marginTop: 2, opacity: .8 }}>{st.paid_at}{st.ref ? ` · อ้างอิง ${st.ref}` : ''}</small>}
+            </div>
+          ) : (<>
+            {head}<br />
+            <b>✅ โอนเงินแล้ว{paidAmt ? ` ${paidAmt}` : ''}</b>
+            {st.paid_at ? <> · {st.paid_at}</> : null}
+            {effectivePayTo ? <><br /><small>เข้าบัญชี {effectivePayTo}</small></> : null}
+            {st.ref ? <><br /><small>เลขอ้างอิง {st.ref}</small></> : null}
+          </>)}
+          {compact && (st.slip || st.coins_image) && (
+            <button type="button" className="bs-btn ghost" style={{ marginTop: 8, padding: '8px 12px', fontSize: 14 }} onClick={() => setShowImg((v) => !v)}>
+              {showImg ? 'ซ่อนสลิป ▲' : '🧾 ดูสลิปโอนเงิน ▼'}</button>)}
+          {showImg && st.coins_image && (<>
+            <small style={{ display: 'block', marginTop: 8 }}>🎮 ร้านรับเหรียญในเกมแล้ว</small>
+            <img src={st.coins_image} alt={`รายการรับเหรียญ #${req.code}`} style={{ display: 'block', width: '100%', marginTop: 4, borderRadius: 8 }} />
+          </>)}
+          {showImg && st.slip && (<>
+            <small style={{ display: 'block', marginTop: 8 }}>💸 สลิปโอนเงิน</small>
+            <img src={st.slip} alt={`สลิปโอนเงิน #${req.code}`} style={{ display: 'block', width: '100%', marginTop: 4, borderRadius: 10 }} />
+            <button type="button" className="bs-btn" style={{ marginTop: 10, padding: '10px 12px', fontSize: 14, background: 'var(--good)', color: '#fff' }}
+              onClick={() => saveSlipImage(st.slip, `BOSS-STORE-SLIP-${req.code}.jpg`, setSlipPreview)}>
+              💾 บันทึกรูปสลิป</button>
+          </>)}
+        </div>
+      </>
     );
   }
   return null;
@@ -1750,8 +1835,10 @@ export function SellPage() {
   const payTo = info?.payout?.bank
     ? `${info.payout.bank} ${info.payout.account || done?.bank_hint || ''}`.trim()
     : (done?.bank_hint || '');
-  // 3 ธ.ค.: ลูกค้าส่งคำขอแล้วสลับไปโอนในเกม กลับมาหน้าเว็บโหลดใหม่ → เปิดประวัติให้เห็นปุ่ม "โอนเหรียญเรียบร้อย" เลย (คำขอไม่เกิน 2 ชม.)
-  const [showHist, setShowHist] = useState(() => { const r = loadSellReqs()[0]; return !!(r && Date.now() - (r.at || 0) < 2 * 3600 * 1000); });
+  // 3 ธ.ค.: แยกคำขอ 24 ชม. (ยังไม่หมดอายุ) ออกจากประวัติเก่า · ประวัติเก่าพับไว้ก่อน (คำขอล่าสุดโชว์บนสุดอยู่แล้ว)
+  const [showHist, setShowHist] = useState(false);
+  const [showTerms, setShowTerms] = useState(false);
+  const idInputRef = useRef(null);
   const fileRef = useRef(null);
   // 1 ธ.ค. ร้านสั่ง: ใส่จำนวนแล้วเลื่อนไปขั้นถัดไปเอง (ลงทะเบียน / ไอดีร้าน + ปุ่มส่ง)
   const nextRef = useRef(null);
@@ -1861,7 +1948,7 @@ export function SellPage() {
       }
       const d = await (await fetch('/api/sell', { method: 'POST', headers: { 'Content-Type': 'application/json' }, body: JSON.stringify(body) })).json();
       if (d.status === 'ok') {
-        if (d.token) saveSellReq({ code: d.code, token: d.token, game, coins, at: Date.now() });
+        if (d.token) saveSellReq({ code: d.code, token: d.token, game, coins, payTo: payTo || d.bank_hint || '', estThb: d.est_thb ?? est ?? null, at: Date.now() });
         rememberSellId(game, gameId);
         setDone(d);
       }
@@ -1915,22 +2002,33 @@ export function SellPage() {
           <h1 className="bs-h2">💰 ฝากขายเหรียญกับร้าน</h1>
           <p className="bs-sub">โอนเหรียญเข้าไอดีร้านเพื่อฝากขาย · ร้านโอนเงินทดรอง (หักค่าบริการแล้ว) เข้าบัญชีที่ลงทะเบียนไว้</p>
 
+          {/* 3 ธ.ค.: ป้ายปิดรับฝากขายอยู่บนสุด (เห็นทันที + ปุ่มทักแชท) · ซ่อนฟอร์มกรอกไอดีด้านล่าง */}
+          {info && !info.open && !checking && (
+            <div className="bs-alert warn" style={{ marginTop: 14, textAlign: 'center' }}>
+              <div style={{ fontSize: 24, lineHeight: 1.1 }} aria-hidden="true">⏸️</div>
+              <b style={{ display: 'block', font: '700 16px/1.35 Prompt,sans-serif', marginTop: 4 }}>ขณะนี้ปิดรับฝากขายผ่านเว็บชั่วคราว</b>
+              <div style={{ fontSize: 13, marginTop: 4 }}>ลูกค้าสามารถทักแชทเพจเพื่อสอบถามเวลาเปิดรับ หรือฝากขายกับแอดมินได้โดยตรง</div>
+              <div style={{ display: 'flex', gap: 8, marginTop: 12 }}>
+                <a className="bs-btn" style={{ flex: 1, background: '#06C755', color: '#fff', padding: '10px 12px', fontSize: 14 }} href={LINE_OA_URL} target="_blank" rel="noopener noreferrer">ทัก LINE</a>
+                <a className="bs-btn" style={{ flex: 1, background: '#0084FF', color: '#fff', padding: '10px 12px', fontSize: 14 }} href={MESSENGER_URL} target="_blank" rel="noopener noreferrer">
+                  Messenger<span className="bs-badge" style={{ marginLeft: 6, background: '#fff', whiteSpace: 'nowrap', flex: 'none', padding: '3px 6px' }}>เร็วสุด</span>
+                </a>
+              </div>
+            </div>)}
           {/* 1 ธ.ค. ร้านสั่ง: ประวัติเป็นปุ่ม ลูกค้ากดดูเอง (ไม่โชว์สลิปใหญ่ค้างบนหน้า) */}
           {/* 3 ธ.ค. ร้านสั่ง: คำขอ 24 ชม. ล่าสุด (ยังรอกดโอนเหรียญ/รอร้านโอนเงิน) โชว์บนสุดเสมอ ไม่ซ่อนในประวัติ */}
           {!done && !reviewing && activeReqs.length > 0 && (
             <div style={{ marginTop: 12 }}>
               <b style={{ font: '700 15px/1.3 Prompt,sans-serif' }}>📌 คำขอล่าสุดของคุณ</b>
-              {activeReqs.map((r) => <SellStatus key={r.code} req={r} compact hideDone />)}
+              {activeReqs.map((r) => <SellStatus key={r.code} req={r} compact hideDone payTo={r.payTo || payTo} estThb={r.estThb ?? null} />)}
             </div>)}
           {!done && !reviewing && oldReqs.length > 0 && (
             <div style={{ marginTop: 12 }}>
               <button type="button" className="bs-btn ghost" onClick={() => setShowHist((v) => !v)}
                 style={{ display: 'flex', justifyContent: 'space-between', alignItems: 'center' }}>
-                <span>📜 ประวัติการฝากขาย ({oldReqs.length})</span><span>{showHist ? '▲' : '▼'}</span></button>
-              {showHist && oldReqs.map((r) => <SellStatus key={r.code} req={r} compact />)}
+                <span>📜 {info && !info.open ? 'ดูประวัติการฝากขายเดิมของคุณ' : 'ประวัติการฝากขายเก่า'} ({oldReqs.length})</span><span>{showHist ? '▲' : '▼'}</span></button>
+              {showHist && oldReqs.map((r) => <SellStatus key={r.code} req={r} compact payTo={r.payTo || payTo} estThb={r.estThb ?? null} />)}
             </div>)}
-          {info && !info.open && !checking && (
-            <div className="bs-alert info" style={{ marginTop: 14 }}>ตอนนี้ร้านยังไม่เปิดรับฝากขายเหรียญผ่านเว็บ กรุณาทักแชทเพจ BOSS STORE</div>)}
 
           {done ? (
             <div style={{ marginTop: 16 }}>
@@ -1992,8 +2090,8 @@ export function SellPage() {
                       <span className="s">ขั้นต่ำ {g === 'siam' ? '100M' : '1M'}</span></button>))}
                 </div>
               </div>
-              <label style={field}><span className="bs-label">ไอดีเกมที่จะโอนเหรียญมาฝากขาย</span>
-                <input className="bs-input" inputMode="numeric" maxLength={12} value={gameId} placeholder="เช่น 12345678"
+              <label style={field}><span className="bs-label">ไอดีเกมที่จะโอนเหรียญมาฝากขาย<small>ตัวเลข 4–12 หลัก</small></span>
+                <input ref={idInputRef} className="bs-input" inputMode="numeric" maxLength={12} value={gameId} placeholder="กรอกไอดีของคุณ เช่น 12345678"
                   onChange={(e) => setGameId(e.target.value.replace(/\D/g, ''))} /></label>
               {(recentIds[game] || []).length > 0 && (
                 <div className="bs-recent">
@@ -2015,17 +2113,26 @@ export function SellPage() {
                   {lookNow.image && <img src={lookNow.image} alt="ตัวละครของไอดีนี้" style={{ display: 'block', width: '100%', marginTop: 8, borderRadius: 10 }} />}
                 </div>)}
               {idOk && info?.open && lookNow.status === 'not_found' && (
-                <div className="bs-alert bad" style={{ marginTop: 8 }}><b>❌ ไม่พบไอดีนี้ในเกม</b> กรุณาตรวจไอดีอีกครั้ง (ดูในหน้าโปรไฟล์เกม)</div>)}
+                <div className="bs-alert bad" style={{ marginTop: 8 }}>
+                  <b>❌ ไม่พบไอดีนี้ในเกม</b> กรุณาตรวจไอดีอีกครั้ง (ดูในหน้าโปรไฟล์เกม)
+                  <button type="button" className="bs-link" style={{ display: 'block', marginTop: 8, color: 'inherit', fontSize: 12.5 }}
+                    onClick={() => { setGameId(''); setTimeout(() => idInputRef.current?.focus(), 50); }}>เปลี่ยนไปใช้ไอดีอื่น</button>
+                </div>)}
               {idOk && info?.open && lookNow.status === 'low_vip' && (
                 <div className="bs-alert bad" style={{ marginTop: 8 }}>
                   <b>❌ ไอดีนี้ VIP {lookNow.vip ?? '-'} · เกม {game === 'siam' ? 'Siam' : 'Royal'} ต้อง VIP {lookNow.vipMin || (game === 'siam' ? 3 : 5)} ขึ้นไปจึงจะฝากขายเหรียญได้</b>
                   {lookNow.image && <img src={lookNow.image} alt="ตัวละครของไอดีนี้" style={{ display: 'block', width: '100%', marginTop: 8, borderRadius: 10 }} />}
+                  <button type="button" className="bs-link" style={{ display: 'block', marginTop: 8, color: 'inherit', fontSize: 12.5 }}
+                    onClick={() => { setGameId(''); setTimeout(() => idInputRef.current?.focus(), 50); }}>เปลี่ยนไปใช้ไอดีอื่น</button>
                 </div>)}
               {noBuy && (
-                <div className="bs-alert bad" style={{ marginTop: 8 }}>
-                  <b>❌ ไอดีนี้ไม่มีประวัติเติมกับร้านใน {info.recent_buy_days || 30} วัน</b><br />
-                  หากต้องการขาย กรุณาเติมกับทางร้าน<b>ขั้นต่ำ 20 บาท</b><br />เพื่อผูกบัญชีขายเหรียญ
-                  <a href="/" className="bs-btn primary" style={{ marginTop: 10, textDecoration: 'none' }}>ไปเติมเหรียญ 20 บาท</a>
+                <div className="bs-alert bad" style={{ marginTop: 8, textAlign: 'center' }}>
+                  <div style={{ fontSize: 22, lineHeight: 1.1 }} aria-hidden="true">🔒</div>
+                  <b style={{ display: 'block', marginTop: 4 }}>ไอดีนี้ไม่มีประวัติเติมกับร้านใน {info.recent_buy_days || 30} วัน</b>
+                  <div style={{ marginTop: 4 }}>เพื่อป้องกันมิจฉาชีพและผูกบัญชีรับเงินอัตโนมัติ<br />กรุณาเติมเหรียญกับร้าน<b>ขั้นต่ำ 20 บาท</b> ก่อนฝากขายครับ</div>
+                  <a href="/" className="bs-btn primary" style={{ marginTop: 10, textDecoration: 'none' }}>🪙 ไปเติมเหรียญ 20 บาท (ผูกบัญชีทันที)</a>
+                  <button type="button" className="bs-link muted" style={{ display: 'inline-block', marginTop: 10, fontSize: 12.5 }}
+                    onClick={() => { setGameId(''); setTimeout(() => idInputRef.current?.focus(), 50); }}>เปลี่ยนไปใช้ไอดีอื่น</button>
                 </div>)}
               {idOk && info?.open && info.registered && !showVerify && (
                 <div className={`bs-alert ${info.pending ? 'warn' : 'good'}`} style={{ marginTop: 8 }}>
@@ -2060,9 +2167,16 @@ export function SellPage() {
                   Messenger<span className="bs-badge" style={{ marginLeft: 6, background: '#fff', whiteSpace: 'nowrap', flex: 'none', padding: '4px 7px' }}>เร็วสุด</span>
                 </a>
               </div>
-              {/* 3 ธ.ค. ร้านสั่ง: ลบปุ่ม "แอดมินยืนยันแล้ว · ตรวจอีกครั้ง" (หน้าเช็กเองทุก 5 วิ อยู่แล้ว) */}
-              <div style={{ marginTop: 10, textAlign: 'center', color: 'var(--muted)', fontSize: 13 }}>
-                ⏳ รอแอดมินยืนยัน · ไม่ต้องรีเฟรช หน้านี้จะไปขั้นถัดไปเองอัตโนมัติ</div>
+              {/* 3 ธ.ค. ร้านสั่ง: หน้าเช็กสถานะอัตโนมัติทุก 5 วิ พร้อมไอคอนหมุน + ลิงก์กดเช็กเองสำรอง */}
+              <div className="bs-alert good" style={{ marginTop: 10, display: 'flex', alignItems: 'center', justifyContent: 'center', gap: 8, textAlign: 'center', padding: '10px 12px', fontSize: 13 }}>
+                <Loader2 className="w-4 h-4 bs-spin shrink-0" />
+                <span>กำลังรอแอดมินยืนยัน · อนุมัติแล้วหน้านี้เด้งผ่านเองอัตโนมัติ</span>
+              </div>
+              <div style={{ marginTop: 8, textAlign: 'center' }}>
+                <button type="button" className="bs-link muted" style={{ fontSize: 12.5 }} onClick={() => setRecheck((n) => n + 1)}>
+                  หรือกดตรวจสถานะด้วยตัวเอง
+                </button>
+              </div>
             </div>
               )}
               {/* 3 ธ.ค. ร้านสั่ง: หน้าแรกกรอกไอดีอย่างเดียว · ตรวจไอดีเสร็จแล้วค่อยโชว์จำนวนเหรียญ/ลงทะเบียน/ปุ่มส่ง (ไม่ให้ดูกลับไปกลับมา) */}
@@ -2071,27 +2185,77 @@ export function SellPage() {
 
               {!regOnly && (<>
               <div style={field}>
-                <div className="bs-label">จำนวนเหรียญที่ต้องการฝากขาย</div>
-                {/* 29 พ.ย. ร้านสั่ง: ช่องกรอกจำนวนอยู่บน ปุ่มเลือกแพ็กอยู่ล่าง */}
-                {/* 1 ธ.ค. ร้านสั่ง: พิมพ์จำนวนเหรียญเต็ม มีลูกน้ำคั่นให้เอง (1,000,000) — แทนแบบ M ต่อท้าย */}
-                <input className="bs-input" inputMode="numeric" enterKeyHint="next" style={{ fontSize: 16 }} value={custom}
-                  onKeyDown={(e) => { if (e.key === 'Enter') e.currentTarget.blur(); }}
-                  onBlur={() => { if (coins >= (info?.min_coins || unit)) goNext(); }}
-                  placeholder={`กรอกจำนวนเหรียญ (ขั้นต่ำ ${(info?.min_coins || unit).toLocaleString()})`}
-                  onChange={(e) => {
-                    const d = e.target.value.replace(/\D/g, '').replace(/^0+/, '').slice(0, 13);
-                    setCustom(d ? Number(d).toLocaleString('en-US') : ''); setCoins(d ? Number(d) : 0);
-                  }} />
-                {coins > 0 && !minOk && <small style={{ color: 'var(--bad)' }}>ขั้นต่ำ {(info?.min_coins || unit).toLocaleString()} เหรียญ</small>}
+                <div className="bs-label">จำนวนเหรียญที่ต้องการฝากขาย (หน่วย M)<small>พิมพ์เองได้</small></div>
+                {/* 3 ธ.ค.: กรอกเป็นหน่วย M (พิมพ์เองได้ + ปุ่ม -/+ + ปุ่มแพ็กลัด + แปลงเลขเต็มอัตโนมัติถ้าลูกค้าชินแบบเก่า) */}
+                {(() => {
+                  const stepM = game === 'siam' ? 100 : 1;
+                  const minCoins = info?.min_coins || unit;
+                  const minM = Math.max(1, Math.round(minCoins / 1_000_000));
+                  const maxM = game === 'siam' ? 100000 : 1000;
+                  const fullThreshold = game === 'siam' ? 10_000_000 : 100_000;
+                  const applyM = (mVal) => {
+                    const clamped = Math.max(minM, Math.min(maxM, Number(mVal.toFixed(2))));
+                    setCustom(String(clamped));
+                    setCoins(Math.round(clamped * 1_000_000));
+                  };
+                  const stepBy = (delta) => {
+                    const curM = coins > 0 ? coins / 1_000_000 : 0;
+                    if (curM <= 0) { applyM(minM); return; }
+                    applyM(curM + delta);
+                  };
+                  const onChangeM = (raw) => {
+                    const cleaned = raw.replace(/,/g, '').replace(/[^\d.]/g, '').replace(/(\..*)\./g, '$1').slice(0, 13);
+                    setCustom(cleaned);
+                    const v = Number(cleaned);
+                    if (!cleaned || !(v > 0)) { setCoins(0); return; }
+                    if (v >= fullThreshold) setCoins(Math.round(v));
+                    else setCoins(Math.round(v * 1_000_000));
+                  };
+                  const onBlurM = () => {
+                    const v = Number(String(custom).replace(/,/g, ''));
+                    if (v >= fullThreshold) {
+                      const m = Number((Math.round(v) / 1_000_000).toFixed(2));
+                      setCustom(String(m));
+                    }
+                    if (coins >= minCoins) goNext();
+                  };
+                  return (<>
+                    <div style={{ display: 'flex', alignItems: 'stretch', gap: 8 }}>
+                      <button type="button" className="bs-btn ghost" aria-label={`ลด ${stepM}M`}
+                        style={{ width: 'auto', flex: 'none', padding: '10px 14px', fontSize: 14, borderRadius: 13 }}
+                        onClick={() => stepBy(-stepM)}>-{stepM}M</button>
+                      <div style={{ position: 'relative', flex: 1, minWidth: 0 }}>
+                        <input className="bs-input" type="text" inputMode="decimal" enterKeyHint="next"
+                          aria-label="จำนวนเหรียญหน่วย M"
+                          style={{ fontSize: 20, textAlign: 'center', paddingRight: 36 }}
+                          value={custom}
+                          placeholder={`ขั้นต่ำ ${minM}`}
+                          onKeyDown={(e) => { if (e.key === 'Enter') e.currentTarget.blur(); }}
+                          onBlur={onBlurM}
+                          onChange={(e) => onChangeM(e.target.value)} />
+                        <span aria-hidden="true" style={{ position: 'absolute', right: 12, top: '50%', transform: 'translateY(-50%)',
+                          font: '800 16px/1 Prompt,sans-serif', color: 'var(--gold)', pointerEvents: 'none' }}>M</span>
+                      </div>
+                      <button type="button" className="bs-btn ghost" aria-label={`เพิ่ม ${stepM}M`}
+                        style={{ width: 'auto', flex: 'none', padding: '10px 14px', fontSize: 14, borderRadius: 13 }}
+                        onClick={() => stepBy(stepM)}>+{stepM}M</button>
+                    </div>
+                    {coins > 0 && (
+                      <small style={{ color: minOk ? 'var(--muted)' : 'var(--bad)', textAlign: 'center' }}>
+                        {minOk ? `= ${coins.toLocaleString()} เหรียญ` : `ขั้นต่ำ ${minM.toLocaleString()}M (${minCoins.toLocaleString()} เหรียญ)`}
+                      </small>
+                    )}
+                  </>);
+                })()}
                 <div style={{ display: 'grid', gridTemplateColumns: 'repeat(3,1fr)', gap: 8 }}>
                   {(info?.packages || (game === 'siam' ? [100, 500, 1000, 2000, 5000, 10000] : [1, 5, 10, 20, 50, 100])).map((m) => {
                     const c = m * 1_000_000;
-                    const on = coins === c && !custom;
+                    const on = coins === c;
                     return (
                       <button key={m} type="button" className="bs-opt" aria-checked={on} style={{ textAlign: 'center', padding: '10px 6px' }}
-                        onClick={() => { setCoins(c); setCustom(''); goNext(); }}>
+                        onClick={() => { setCoins(c); setCustom(String(m)); goNext(); }}>
                         <b style={{ justifyContent: 'center' }}>{m.toLocaleString()}M</b>
-                        {info?.rate ? <span className="s">≈ {fmtBaht((c / unit) * Number(info.rate))} บาท</span> : null}
+                        {info?.rate ? <span className="s">{fmtBaht((c / unit) * Number(info.rate))} บาท</span> : null}
                       </button>);
                   })}
                 </div>
@@ -2108,9 +2272,11 @@ export function SellPage() {
               {needKyc && (
                 <div style={{ marginTop: 18, paddingTop: 14, borderTop: '1.5px dashed var(--line)' }}>
                   <div className="bs-label">📝 ลงทะเบียนผู้ฝากขาย (ครั้งแรกครั้งเดียว)</div>
-                  <div className="bs-alert bad"><b>⛔ ร้านรับฝากขายเฉพาะผู้ที่อายุ 18 ปีขึ้นไป</b><br />
-                    {!needFields ? 'ร้านโอนเงินเข้าบัญชีที่คุณเคยโอนเติมเหรียญให้ไอดีนี้' : needId ? 'ชื่อบัญชีรับเงินต้องตรงกับบัตรประชาชน'
-                      : 'ใช้บัญชีชื่อเดียวกับที่เคยโอนเติมเหรียญให้ไอดีนี้ = อนุมัติเร็ว · ชื่อไม่ตรง/ไม่เคยเติม = รอแอดมินตรวจ'}</div>
+                  {needFields && (
+                    <div className="bs-alert bad"><b>⛔ ร้านรับฝากขายเฉพาะผู้ที่อายุ 18 ปีขึ้นไป</b><br />
+                      {needId ? 'ชื่อบัญชีรับเงินต้องตรงกับบัตรประชาชน'
+                        : 'ใช้บัญชีชื่อเดียวกับที่เคยโอนเติมเหรียญให้ไอดีนี้ = อนุมัติเร็ว · ชื่อไม่ตรง/ไม่เคยเติม = รอแอดมินตรวจ'}</div>
+                  )}
                   {needFields ? (<>
                   <label style={field}><span className="bs-label">ชื่อ-นามสกุล ({needId ? 'ตามบัตรประชาชน' : 'ตรงกับชื่อบัญชีธนาคาร'})</span>
                     <input className="bs-input" style={{ fontSize: 16 }} value={kyc.name} onChange={(e) => setKyc({ ...kyc, name: e.target.value })} /></label>
@@ -2136,7 +2302,7 @@ export function SellPage() {
 
                   </>) : (
                     <div style={field}>
-                      <span className="bs-label">🏦 บัญชีรับเงิน (บัญชีที่คุณเคยโอนเติมเหรียญให้ไอดีนี้)</span>
+                      <span className="bs-label">1. เลือกบัญชีที่จะให้ร้านโอนเงินเข้า</span>
                       {(info?.accounts || []).length === 0 && (
                         <div className="bs-alert bad">ไม่พบบัญชีที่เคยเติมของไอดีนี้ กรุณาทักแชทร้าน</div>)}
                       {(info?.accounts || []).map((a) => {
@@ -2163,13 +2329,28 @@ export function SellPage() {
                     {kyc.image && <img src={kyc.image} alt="รูปที่แนบ" style={{ width: '100%', borderRadius: 12 }} />}
                   </div>}
 
-                  <div className="bs-alert info" style={{ marginTop: 14, maxHeight: 200, overflowY: 'auto', whiteSpace: 'pre-wrap' }}><b>เงื่อนไขฝากขาย</b><br />{info.terms}</div>
-                  {/* 2 ธ.ค. (สเปก UX): รวม 3 ช่อง (18+ / PDPA / เงื่อนไข) เหลือช่องเดียว · ส่งค่าเดิมครบ 3 ตัวให้บอท */}
-                  <label style={{ display: 'flex', gap: 10, alignItems: 'flex-start', marginTop: 12, fontSize: 14 }}>
-                    <input type="checkbox" checked={kyc.adult && kyc.consent && kyc.accept}
-                      onChange={(e) => setKyc({ ...kyc, adult: e.target.checked, consent: e.target.checked, accept: e.target.checked })}
-                      style={{ width: 20, height: 20, marginTop: 2, flex: 'none' }} />
-                    <span>ข้าพเจ้ามีอายุ 18 ปีขึ้นไป ยินยอมให้เก็บข้อมูลตาม PDPA{needId ? ' (รวมสำเนาบัตรประชาชน เข้ารหัส เปิดดูได้เฉพาะแอดมิน)' : ''} และยอมรับเงื่อนไขการฝากขายข้างต้น</span></label>
+                  {/* 3 ธ.ค.: ย่อเงื่อนไขแบบกดเปิดอ่านได้ ไม่กินพื้นที่จอ · ยังคงส่งครบทั้ง 3 ค่า (adult, consent, accept) */}
+                  <div style={{ marginTop: 14 }}>
+                    {!needFields && <div className="bs-label" style={{ marginBottom: 6 }}>2. ยอมรับเงื่อนไข (ทำครั้งเดียว)</div>}
+                    <label style={{ display: 'flex', gap: 10, alignItems: 'flex-start', fontSize: 13.5, lineHeight: 1.5, padding: '10px 12px', borderRadius: 12, background: 'var(--card2)', border: '1px solid var(--line)', cursor: 'pointer' }}>
+                      <input type="checkbox" checked={kyc.adult && kyc.consent && kyc.accept}
+                        onChange={(e) => setKyc({ ...kyc, adult: e.target.checked, consent: e.target.checked, accept: e.target.checked })}
+                        style={{ width: 20, height: 20, marginTop: 2, flex: 'none' }} />
+                      <span>ข้าพเจ้ามีอายุ 18 ปีขึ้นไป ยินยอมให้เก็บข้อมูลตาม PDPA{needId ? ' (รวมสำเนาบัตรประชาชน เข้ารหัส เปิดดูได้เฉพาะแอดมิน)' : ''} และยอมรับเงื่อนไขการฝากขาย (ค่าบริการ 21%)</span>
+                    </label>
+                    {info?.terms && (
+                      <div style={{ marginTop: 6 }}>
+                        <button type="button" className="bs-link muted" style={{ fontSize: 12.5 }} onClick={() => setShowTerms((v) => !v)}>
+                          {showTerms ? 'ซ่อนเงื่อนไขฝากขาย ▲' : 'อ่านเงื่อนไขฝากขายฉบับเต็ม ▼'}
+                        </button>
+                        {showTerms && (
+                          <div className="bs-alert info" style={{ marginTop: 8, maxHeight: 200, overflowY: 'auto', whiteSpace: 'pre-wrap' }}>
+                            <b>เงื่อนไขฝากขาย</b><br />{info.terms}
+                          </div>
+                        )}
+                      </div>
+                    )}
+                  </div>
                 </div>
               )}
 
@@ -2515,7 +2696,17 @@ export default function App() {
     );
   }
 
-  const presets = [MIN_BAHT, 50, 100, 300, 500];
+  // 3 ธ.ค.: แพ็กลัดมี 110฿ (1M/100M ยอดฮิต) + โชว์จำนวนเหรียญย่อใต้ราคา
+  const presets = [MIN_BAHT, 50, 110, 300, 500];
+  const shortChips = (chips, g) => {
+    if (!chips) return '';
+    if (g === 'siam' || chips >= 1_000_000) {
+      const m = chips / 1_000_000;
+      return `${Number.isInteger(m) ? m.toLocaleString() : Number(m.toFixed(2))}M`;
+    }
+    if (chips >= 1000) return `${Math.round(chips / 1000)}K`;
+    return String(chips);
+  };
   const methodSub = { promptpay: 'สแกน QR แอปธนาคาร แล้วอัปโหลดสลิป', truemoney: 'เปิดแอปจ่ายในคลิกเดียว' };
 
   return shell(
@@ -2774,12 +2965,12 @@ export default function App() {
 
         {/* ไอดีเกม */}
         <div>
-          <label htmlFor="gameid" className="bs-label">{t('id')} {gameInfo.short}<small>4–12</small></label>
+          <label htmlFor="gameid" className="bs-label">{t('id')} {gameInfo.short}<small>ตัวเลข 4–12 หลัก</small></label>
           <div style={{ position: 'relative' }}>
             <input
               id="gameid" type="text" inputMode="numeric" maxLength={12} value={gameId}
               onChange={(e) => setGameId(e.target.value.replace(/\D/g, ''))}
-              placeholder="เช่น 8129121" className="bs-input" style={{ paddingRight: 110 }} required
+              placeholder="กรอกไอดีของคุณ เช่น 1234567" className="bs-input" style={{ paddingRight: 110 }} required
             />
             {idState === 'checking' && <span className="bs-check bs-muted">กำลังตรวจ…</span>}
             {idState === 'found' && <span className="bs-check" style={{ color: 'var(--good)' }}>✓ ตรวจแล้ว</span>}
@@ -2813,23 +3004,42 @@ export default function App() {
         {/* ยอดเงิน */}
         <div>
           <div className="bs-amount">
-            <div className="top"><label htmlFor="amount">ยอดที่ต้องการเติม</label><span>พิมพ์เองได้</span></div>
+            <div className="top"><label htmlFor="amount">ยอดที่ต้องการเติม</label><span>พิมพ์เองได้ ({MIN_BAHT}–{MAX_BAHT.toLocaleString()}฿)</span></div>
             <input
               id="amount" type="number" inputMode="numeric" value={customAmount}
               onChange={(e) => setCustomAmount(e.target.value)} placeholder="พิมพ์จำนวนเงิน"
               required min={MIN_BAHT} max={MAX_BAHT} step="1" aria-describedby="amount-coins"
             />
             <div className="unit">บาท</div>
-            <div className="coins" id="amount-coins">
-              {chipsAmount ? `${formatChips(chipsAmount, game)} เหรียญ` : `ขั้นต่ำ ${MIN_BAHT} บาท`}
-              {chipsAmount ? <div className="note">{rateNote(baht, game)}</div> : null}
-            </div>
+            {(() => {
+              const p = !offline && promo && promo[game] && promo[game].bonus > 0 ? promo[game] : null;
+              const getBonus = !!(p && chipsAmount && baht >= (p.min_baht || MIN_BAHT));
+              const note = chipsAmount ? rateNote(baht, game) : '';
+              return (
+                <div className="coins" id="amount-coins">
+                  <div style={{ display: 'flex', flexWrap: 'wrap', alignItems: 'center', gap: '4px 8px' }}>
+                    <span>{chipsAmount ? `${formatChips(chipsAmount, game)} เหรียญ` : `ขั้นต่ำ ${MIN_BAHT} บาท`}</span>
+                    {getBonus && <span className="bs-promo-tag">+ แถมฟรี {formatChips(p.bonus, game)}*</span>}
+                  </div>
+                  {getBonus && (
+                    <div className="note" style={{ color: '#9ee6be' }}>
+                      *{p.scope === 'new' ? 'สำหรับไอดีที่ยังไม่เคยเติมกับร้าน' : 'สำหรับไอดีที่ยังไม่เคยรับโปรแถม'} (1 ครั้ง/ไอดี)
+                    </div>
+                  )}
+                  {note && note !== 'ราคาตรงแพ็กเกจ' ? <div className="note">{note}</div> : null}
+                </div>
+              );
+            })()}
             <div className="bs-chips">
-              {presets.map((v) => (
-                <button key={v} type="button" className="bs-chipbtn" aria-pressed={baht === v} onClick={() => setCustomAmount(String(v))}>
-                  {v}
-                </button>
-              ))}
+              {presets.map((v) => {
+                const sc = shortChips(chipsFor(v, game), game);
+                return (
+                  <button key={v} type="button" className={`bs-chipbtn${v === 110 ? ' best' : ''}`} aria-pressed={baht === v} onClick={() => setCustomAmount(String(v))}>
+                    <span>{v}฿</span>
+                    {sc && <small>{sc}</small>}
+                  </button>
+                );
+              })}
             </div>
           </div>
           <button type="button" onClick={() => setShowPackages((v) => !v)} className="bs-link muted"
@@ -2884,7 +3094,9 @@ export default function App() {
                 className={`bs-btn primary ${method === 'promptpay' ? 'pp' : ''}`}>
           {loading
             ? (method === 'truemoney' ? 'กำลังสร้างลิงก์...' : 'กำลังสร้าง QR...')
-            : method === 'truemoney' ? 'จ่ายผ่าน TrueMoney' : 'สร้าง QR พร้อมเพย์'}
+            : method === 'truemoney'
+              ? `จ่ายผ่าน TrueMoney${chipsAmount ? ` (${baht.toLocaleString()} บาท)` : ''}`
+              : `สร้าง QR พร้อมเพย์${chipsAmount ? ` (${baht.toLocaleString()} บาท)` : ''}`}
         </button>
       </form>
 
