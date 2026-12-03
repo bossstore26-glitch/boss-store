@@ -1541,7 +1541,7 @@ function saveSellReq(r) {
   try { localStorage.setItem(SELL_REQS_KEY, JSON.stringify([r, ...loadSellReqs().filter((x) => x.code !== r.code)].slice(0, 10))); } catch { /* ข้ามได้ */ }
 }
 
-function SellStatus({ req, compact = false }) {
+function SellStatus({ req, compact = false, hideDone = false, payTo = '', estThb = null }) {
   const [st, setSt] = useState(null);
   const [showImg, setShowImg] = useState(!compact);  // 1 ธ.ค.: ในประวัติ ซ่อนรูปสลิปไว้ก่อน กดดูเอง
   // 1 ธ.ค. ร้านสั่ง: รอเกิน 5 นาทียังไม่ได้เงิน → ให้ทักเพจ (ปุ่ม LINE / Messenger เหมือนหน้าซื้อ)
@@ -1572,6 +1572,11 @@ function SellStatus({ req, compact = false }) {
     return () => { alive = false; clearTimeout(timer); document.removeEventListener('visibilitychange', onVis); };
   }, [req.code, req.token]);
   const head = <b>#{req.code} · {req.game === 'siam' ? 'Siam' : 'Royal'} {fmtM(req.coins || 0)}</b>;
+  // 3 ธ.ค. ร้านสั่ง: ยอด + บัญชีรับเงิน อยู่ในกล่องเดียวกับนาฬิกา (ไม่ต้องมีกล่องเขียวซ้ำ)
+  const amt = estThb ?? st?.est_thb;
+  const payLine = (amt || payTo) ? (
+    <div style={{ marginTop: 6 }}>💸 {amt ? <>ยอดที่จะได้รับ <b>{fmtBaht(amt)} บาท</b></> : 'ร้านโอนเงินทดรอง'}{payTo ? <> · เข้าบัญชี <b>{payTo}</b></> : ''}</div>
+  ) : null;
   // 2 ธ.ค. ร้านสั่ง: ลูกค้ายกเลิกคำขอเองได้ (พิมพ์จำนวนผิด ยังไม่โอน) — เฉพาะที่ยังรอ · บอทแจ้งร้านให้
   const [askCancel, setAskCancel] = useState(false);
   const [cancelErr, setCancelErr] = useState('');
@@ -1600,11 +1605,14 @@ function SellStatus({ req, compact = false }) {
   if (!st) {
     return (<div className="bs-alert info" style={{ marginTop: 10 }}>{head}<br />กำลังโหลดสถานะ…</div>);
   }
+  // 3 ธ.ค.: กล่อง "คำขอล่าสุด" บนสุด ไม่โชว์รายการที่ยกเลิก/ไม่พบ (ดูได้ในประวัติ)
+  if (hideDone && ['cancelled', 'unknown'].includes(st.status)) return null;
   // 3 ธ.ค. ร้านสั่ง: ส่งคำขอแล้วยังไม่แจ้งร้าน → ลูกค้าโอนเหรียญในเกม แล้วกด "✅ โอนเหรียญเรียบร้อยแล้ว" ร้านถึงได้การ์ด
   if (st.status === 'pending' && st.transferred === false) {
     return (
       <div className="bs-alert warn" style={{ marginTop: 10 }}>{head}<br />
         <b>📤 ขั้นต่อไป: โอนเหรียญ {fmtM(req.coins || st.coins || 0)} เข้าไอดีร้าน</b>
+        {payLine}
         {st.receive_id && (
           <div style={{ display: 'flex', alignItems: 'center', justifyContent: 'space-between', gap: 10, marginTop: 8, padding: '10px 12px',
             borderRadius: 10, background: 'rgba(0,0,0,.25)' }}>
@@ -1614,7 +1622,11 @@ function SellStatus({ req, compact = false }) {
               onClick={async () => { await copyToClipboard(st.receive_id); setIdCopied(true); setTimeout(() => setIdCopied(false), 2000); }}>
               {idCopied ? 'คัดลอกแล้ว ✓' : '📋 คัดลอก ID'}</button>
           </div>)}
-        <div style={{ marginTop: 8 }}><small>โอนในเกมให้เสร็จก่อน แล้วกดปุ่มด้านล่าง · ร้านเริ่มตรวจหลังกดปุ่ม</small></div>
+        {/* 3 ธ.ค. ร้านสั่ง: เน้นให้ชัดว่าต้องกลับมากดปุ่ม */}
+        <div style={{ marginTop: 10, padding: '10px 12px', borderRadius: 10, border: '2px solid var(--bad)', background: 'var(--bad-bg)',
+          color: 'var(--ink)', font: '700 15px/1.45 Prompt,sans-serif' }}>
+          ⚠️ โอนเหรียญในเกมเสร็จแล้ว <span style={{ color: 'var(--bad)' }}>ต้องกลับมากดปุ่มด้านล่าง</span> ร้านถึงจะเริ่มตรวจและโอนเงินให้
+        </div>
         <button type="button" className="bs-btn" disabled={sending} onClick={markTransferred}
           style={{ marginTop: 10, background: 'var(--good, #1f9d55)', color: '#fff', fontSize: 'clamp(12px, 3.9vw, 17px)', whiteSpace: 'nowrap', paddingLeft: 8, paddingRight: 8 }}>
           {sending ? 'กำลังแจ้งร้าน...' : '✅ ส่งเหรียญเรียบร้อยแล้ว กดยืนยัน'}</button>
@@ -1637,11 +1649,14 @@ function SellStatus({ req, compact = false }) {
   if (st.status === 'pending') {
     return (
       <div className="bs-alert warn" style={{ marginTop: 10 }}>{head}<br />⏳ รอร้านตรวจเหรียญและโอนเงินทดรอง · หน้านี้อัปเดตเอง
-        {!late && (
+        {payLine}
+        {!late && (<>
           <div style={{ display: 'flex', alignItems: 'center', justifyContent: 'space-between', gap: 10, marginTop: 10 }}>
-            <small>ร้านจะทำรายการภายใน · ถ้าเกินเวลา ทักแชทร้านได้</small>
-            <b style={{ font: '800 26px/1 Prompt,sans-serif', fontVariantNumeric: 'tabular-nums' }} aria-live="off">⏱️ {mmss}</b>
-          </div>)}
+            <b style={{ whiteSpace: 'nowrap' }}>ทำรายการภายใน</b>
+            <b style={{ font: '800 26px/1 Prompt,sans-serif', fontVariantNumeric: 'tabular-nums', whiteSpace: 'nowrap' }} aria-live="off">⏱️ {mmss}</b>
+          </div>
+          <small style={{ display: 'block', marginTop: 4 }}>หากเกินเวลา ทักแชทร้านได้เลย</small>
+        </>)}
         {late && (<>
           <div style={{ marginTop: 8 }}><b>รอเกิน 5 นาทีแล้ว? ทักแชทร้านพร้อมรหัส #{req.code}</b></div>
           <div style={{ display: 'flex', gap: 8, marginTop: 8 }}>
@@ -1651,9 +1666,10 @@ function SellStatus({ req, compact = false }) {
             </a>
           </div>
         </>)}
-        {!askCancel ? (
+        {/* 3 ธ.ค. ร้านสั่ง: ลูกค้ากดส่งเหรียญเรียบร้อยแล้ว = เหรียญอยู่ที่ร้าน → ไม่มีปุ่มยกเลิก (กันมือลั่น) */}
+        {st.transferred === true ? null : !askCancel ? (
           <button type="button" onClick={() => setAskCancel(true)}
-            style={{ display: 'block', margin: '10px 0 0 auto', background: 'none', border: 0, color: 'var(--muted)', fontSize: 13, textDecoration: 'underline', cursor: 'pointer' }}>
+            style={{ display: 'block', margin: '18px 0 0 auto', background: 'none', border: 0, color: 'var(--muted)', fontSize: 13, textDecoration: 'underline', cursor: 'pointer' }}>
             ยกเลิกคำขอนี้</button>
         ) : (
           <div style={{ marginTop: 10, padding: 10, borderRadius: 10, border: '1px solid var(--line)', background: 'var(--card)' }}>
@@ -1727,6 +1743,13 @@ export function SellPage() {
   const [err, setErr] = useState('');
   const [done, setDone] = useState(null);
   const recentReqs = useMemo(() => loadSellReqs(), [done]);
+  // 3 ธ.ค.: แยกคำขอ 24 ชม. (ยังไม่หมดอายุ) ออกจากประวัติเก่า
+  const activeReqs = recentReqs.filter((r) => Date.now() - (r.at || 0) < 24 * 3600 * 1000);
+  const oldReqs = recentReqs.filter((r) => Date.now() - (r.at || 0) >= 24 * 3600 * 1000);
+  // 3 ธ.ค. ร้านสั่ง: บัญชีรับเงินมีชื่อธนาคาร (เช่น "กสิกรไทย xxx-x-x0106") · ปิดเลขเหมือนเดิม
+  const payTo = info?.payout?.bank
+    ? `${info.payout.bank} ${info.payout.account || done?.bank_hint || ''}`.trim()
+    : (done?.bank_hint || '');
   // 3 ธ.ค.: ลูกค้าส่งคำขอแล้วสลับไปโอนในเกม กลับมาหน้าเว็บโหลดใหม่ → เปิดประวัติให้เห็นปุ่ม "โอนเหรียญเรียบร้อย" เลย (คำขอไม่เกิน 2 ชม.)
   const [showHist, setShowHist] = useState(() => { const r = loadSellReqs()[0]; return !!(r && Date.now() - (r.at || 0) < 2 * 3600 * 1000); });
   const fileRef = useRef(null);
@@ -1893,23 +1916,31 @@ export function SellPage() {
           <p className="bs-sub">โอนเหรียญเข้าไอดีร้านเพื่อฝากขาย · ร้านโอนเงินทดรอง (หักค่าบริการแล้ว) เข้าบัญชีที่ลงทะเบียนไว้</p>
 
           {/* 1 ธ.ค. ร้านสั่ง: ประวัติเป็นปุ่ม ลูกค้ากดดูเอง (ไม่โชว์สลิปใหญ่ค้างบนหน้า) */}
-          {!done && !reviewing && recentReqs.length > 0 && (
+          {/* 3 ธ.ค. ร้านสั่ง: คำขอ 24 ชม. ล่าสุด (ยังรอกดโอนเหรียญ/รอร้านโอนเงิน) โชว์บนสุดเสมอ ไม่ซ่อนในประวัติ */}
+          {!done && !reviewing && activeReqs.length > 0 && (
+            <div style={{ marginTop: 12 }}>
+              <b style={{ font: '700 15px/1.3 Prompt,sans-serif' }}>📌 คำขอล่าสุดของคุณ</b>
+              {activeReqs.map((r) => <SellStatus key={r.code} req={r} compact hideDone />)}
+            </div>)}
+          {!done && !reviewing && oldReqs.length > 0 && (
             <div style={{ marginTop: 12 }}>
               <button type="button" className="bs-btn ghost" onClick={() => setShowHist((v) => !v)}
                 style={{ display: 'flex', justifyContent: 'space-between', alignItems: 'center' }}>
-                <span>📜 ประวัติการฝากขาย ({recentReqs.length})</span><span>{showHist ? '▲' : '▼'}</span></button>
-              {showHist && recentReqs.map((r) => <SellStatus key={r.code} req={r} compact />)}
+                <span>📜 ประวัติการฝากขาย ({oldReqs.length})</span><span>{showHist ? '▲' : '▼'}</span></button>
+              {showHist && oldReqs.map((r) => <SellStatus key={r.code} req={r} compact />)}
             </div>)}
           {info && !info.open && !checking && (
             <div className="bs-alert info" style={{ marginTop: 14 }}>ตอนนี้ร้านยังไม่เปิดรับฝากขายเหรียญผ่านเว็บ กรุณาทักแชทเพจ BOSS STORE</div>)}
 
           {done ? (
             <div style={{ marginTop: 16 }}>
+              {/* 3 ธ.ค. ร้านสั่ง: ยุบกล่องเขียวรวมกับกล่องสถานะ (ยอด+บัญชีอยู่ในกล่องเดียว) · กล่องเขียวเหลือเฉพาะบอทรุ่นเก่า/ไม่มี token */}
+              {(done.transferred === undefined || !done.token) && (
               <div className="bs-alert good"><b>✅ ส่งคำขอแล้ว · รหัส #{done.code}</b><br />
-                ร้านตรวจเหรียญเข้าแล้วจะโอนเงินทดรอง{done.est_thb ? <> ประมาณ <b>{fmtBaht(done.est_thb)} บาท</b></> : ''} เข้าบัญชี {done.bank_hint || 'ที่ลงทะเบียนไว้'}
+                ร้านตรวจเหรียญเข้าแล้วจะโอนเงินทดรอง{done.est_thb ? <> ยอดที่จะได้รับ <b>{fmtBaht(done.est_thb)} บาท</b></> : ''} เข้าบัญชี {payTo || 'ที่ลงทะเบียนไว้'}
                 {(needKyc || info?.pending) && done.approved === false ? <><br />ผู้ฝากขายใหม่: ร้านตรวจบัตรและลายมือก่อนโอนเงินครั้งแรก</> : null}
                 {/* บอทรุ่นเก่า (ไม่รู้จักปุ่มโอนเรียบร้อย) → โชว์ไอดีร้านตรงนี้แทน */}
-                {done.transferred === undefined && done.receive_id ? <><br />🚨 โอนเหรียญเข้าไอดีร้าน <b>{done.receive_id}</b></> : null}</div>
+                {done.transferred === undefined && done.receive_id ? <><br />🚨 โอนเหรียญเข้าไอดีร้าน <b>{done.receive_id}</b></> : null}</div>)}
               {/* 29 พ.ย. ร้านสั่ง: ผู้ฝากขายครั้งแรกที่รอตรวจ → ปุ่มทักแชทร้าน เหมือนหน้าซื้อ */}
               {done.approved === false && (
                 <div className="bs-alert warn" style={{ marginTop: 10 }}>
@@ -1922,7 +1953,7 @@ export function SellPage() {
                   </div>
                 </div>
               )}
-              {done.token && <SellStatus req={{ code: done.code, token: done.token, game, coins }} />}
+              {done.token && <SellStatus req={{ code: done.code, token: done.token, game, coins }} payTo={payTo} estThb={done.est_thb} />}
               <button type="button" className="bs-btn ghost" style={{ marginTop: 12 }} onClick={() => { setDone(null); setCoins(0); setCustom(''); setReviewing(false); }}>ฝากขายเพิ่ม</button>
             </div>
           ) : reviewing ? (
@@ -2030,6 +2061,8 @@ export function SellPage() {
                 </a>
               </div>
               {/* 3 ธ.ค. ร้านสั่ง: ลบปุ่ม "แอดมินยืนยันแล้ว · ตรวจอีกครั้ง" (หน้าเช็กเองทุก 5 วิ อยู่แล้ว) */}
+              <div style={{ marginTop: 10, textAlign: 'center', color: 'var(--muted)', fontSize: 13 }}>
+                ⏳ รอแอดมินยืนยัน · ไม่ต้องรีเฟรช หน้านี้จะไปขั้นถัดไปเองอัตโนมัติ</div>
             </div>
               )}
               {/* 3 ธ.ค. ร้านสั่ง: หน้าแรกกรอกไอดีอย่างเดียว · ตรวจไอดีเสร็จแล้วค่อยโชว์จำนวนเหรียญ/ลงทะเบียน/ปุ่มส่ง (ไม่ให้ดูกลับไปกลับมา) */}
@@ -2067,7 +2100,7 @@ export function SellPage() {
               <div ref={nextRef} style={{ scrollMarginTop: 12 }} />
               {coins > 0 && minOk && (
                 <div style={{ ...box, textAlign: 'center', background: 'color-mix(in srgb,var(--gold) 14%,transparent)', border: '1.5px solid color-mix(in srgb,var(--gold) 50%,transparent)' }}>
-                  <div style={{ font: '800 20px/1.3 Prompt,sans-serif' }}>{est ? <>เงินทดรองที่จะได้รับประมาณ {fmtBaht(est)} บาท</> : <>ฝากขาย {fmtM(coins)} เหรียญ</>}</div>
+                  <div style={{ font: '800 20px/1.3 Prompt,sans-serif' }}>{est ? <>ยอดที่จะได้รับ {fmtBaht(est)} บาท</> : <>ฝากขาย {fmtM(coins)} เหรียญ</>}</div>
                   <small style={{ color: 'var(--muted)' }}>{coins.toLocaleString()} เหรียญ · หักค่าบริการแล้ว · ร้านโอนเข้าบัญชีที่ลงทะเบียนไว้ของคุณ</small>
                 </div>)}
               </>)}
