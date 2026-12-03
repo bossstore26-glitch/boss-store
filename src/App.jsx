@@ -1616,8 +1616,8 @@ function SellStatus({ req, compact = false }) {
           </div>)}
         <div style={{ marginTop: 8 }}><small>โอนในเกมให้เสร็จก่อน แล้วกดปุ่มด้านล่าง · ร้านเริ่มตรวจหลังกดปุ่ม</small></div>
         <button type="button" className="bs-btn" disabled={sending} onClick={markTransferred}
-          style={{ marginTop: 10, background: 'var(--good, #1f9d55)', color: '#fff', fontSize: 17 }}>
-          {sending ? 'กำลังแจ้งร้าน...' : '✅ โอนเหรียญเรียบร้อยแล้ว'}</button>
+          style={{ marginTop: 10, background: 'var(--good, #1f9d55)', color: '#fff', fontSize: 'clamp(12px, 3.9vw, 17px)', whiteSpace: 'nowrap', paddingLeft: 8, paddingRight: 8 }}>
+          {sending ? 'กำลังแจ้งร้าน...' : '✅ ส่งเหรียญเรียบร้อยแล้ว กดยืนยัน'}</button>
         {sendErr && <small style={{ display: 'block', marginTop: 6, color: 'var(--bad)' }}>{sendErr}</small>}
         {!askCancel ? (
           <button type="button" onClick={() => setAskCancel(true)}
@@ -1625,7 +1625,7 @@ function SellStatus({ req, compact = false }) {
             ยกเลิกคำขอนี้</button>
         ) : (
           <div style={{ marginTop: 10, padding: 10, borderRadius: 10, border: '1px solid var(--line)', background: 'var(--card)' }}>
-            <small>ยกเลิกคำขอ #{req.code} ใช่ไหม? <b>ถ้าโอนเหรียญเข้าร้านไปแล้ว อย่ายกเลิก</b> ให้กด ✅ โอนเหรียญเรียบร้อยแล้ว แทน</small>
+            <small>ยกเลิกคำขอ #{req.code} ใช่ไหม? <b>ถ้าโอนเหรียญเข้าร้านไปแล้ว อย่ายกเลิก</b> ให้กด ✅ ส่งเหรียญเรียบร้อยแล้ว กดยืนยัน แทน</small>
             <div style={{ display: 'grid', gridTemplateColumns: '1fr 1fr', gap: 8, marginTop: 8 }}>
               <button type="button" className="bs-btn ghost" style={{ padding: '8px 10px', fontSize: 14 }} onClick={() => setAskCancel(false)}>ไม่ยกเลิก</button>
               <button type="button" className="bs-btn" style={{ padding: '8px 10px', fontSize: 14, background: 'var(--bad)', color: '#fff' }} onClick={cancelReq}>ยืนยันยกเลิก</button>
@@ -2153,7 +2153,7 @@ export function SellPage() {
                 {busy ? 'กำลังส่ง...' : checking ? 'กำลังตรวจไอดี...' : needKyc ? (needFields ? 'ถัดไป: ตรวจทานข้อมูล' : '📝 ลงทะเบียนผู้ฝากขาย') : 'ยืนยัน'}</button>
               <p className="bs-sub" style={{ marginTop: 10, textAlign: 'center' }}>{regOnly
                 ? 'ลงทะเบียนครั้งแรก แล้วทักแชทร้านเพื่อยืนยัน · ยังไม่ต้องโอนเหรียญ'
-                : 'กดยืนยัน → โอนเหรียญเข้าไอดีร้าน → กด "โอนเหรียญเรียบร้อยแล้ว" · ร้านโอนเงินทดรองเข้าบัญชีที่ลงทะเบียนไว้เท่านั้น'}</p>
+                : 'กดยืนยัน → โอนเหรียญเข้าไอดีร้าน → กด "ส่งเหรียญเรียบร้อยแล้ว กดยืนยัน" · ร้านโอนเงินทดรองเข้าบัญชีที่ลงทะเบียนไว้เท่านั้น'}</p>
               </>)}
             </>
           )}
