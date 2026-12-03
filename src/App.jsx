@@ -1813,6 +1813,7 @@ export function SellPage() {
   // 2 ธ.ค. (สเปก UX): ไอดีใช้ไม่ได้ (VIP ไม่ถึง/ไม่พบ/ไม่เคยเติม) → ซ่อนจำนวน+ลงทะเบียน · ยังไม่ลงทะเบียน (ต้องทักเพจยืนยันก่อน)
   // → ลงทะเบียนอย่างเดียว ยังไม่ถามจำนวน (บอทไม่สร้างคำขอตอนลงทะเบียนอยู่แล้ว ส่งจำนวนขั้นต่ำไปให้ผ่านการตรวจเฉยๆ)
   const blocked = noBuy || idNotFound;
+  const idDone = idOk && !!info?.open && !checking && !['', 'checking'].includes(lookNow.status);
   const regOnly = needKyc && !!info?.first_verify;
   const ready = info?.open && idOk && (regOnly || minOk) && !kycErrors.length && !busy && !idNotFound && lookNow.status !== 'checking'
     && !noBuy && !showVerify;
@@ -2028,14 +2029,12 @@ export function SellPage() {
                   Messenger<span className="bs-badge" style={{ marginLeft: 6, background: '#fff', whiteSpace: 'nowrap', flex: 'none', padding: '4px 7px' }}>เร็วสุด</span>
                 </a>
               </div>
-              <button type="button" className="bs-btn ghost" style={{ marginTop: 12 }} onClick={() => { setVerifyId(''); setRecheck((n) => n + 1); }}>
-                แอดมินยืนยันแล้ว · ตรวจอีกครั้ง</button>
+              {/* 3 ธ.ค. ร้านสั่ง: ลบปุ่ม "แอดมินยืนยันแล้ว · ตรวจอีกครั้ง" (หน้าเช็กเองทุก 5 วิ อยู่แล้ว) */}
             </div>
               )}
-              {!showVerify && !blocked && (<>
-              {info?.rules?.length > 0 && (
-                <div className="bs-alert warn" style={{ marginTop: 14 }}><b>⚠️ กติกาเกมก่อนฝากขาย</b>
-                  {info.rules.map((r, i) => <div key={i}>• {r}</div>)}</div>)}
+              {/* 3 ธ.ค. ร้านสั่ง: หน้าแรกกรอกไอดีอย่างเดียว · ตรวจไอดีเสร็จแล้วค่อยโชว์จำนวนเหรียญ/ลงทะเบียน/ปุ่มส่ง (ไม่ให้ดูกลับไปกลับมา) */}
+              {!showVerify && !blocked && idDone && (<>
+              {/* 3 ธ.ค. ร้านสั่ง: ลบกล่อง "กติกาเกมก่อนฝากขาย" (VIP ไม่ถึงขึ้นตอนกรอกไอดีอยู่แล้ว) */}
 
               {!regOnly && (<>
               <div style={field}>
@@ -2152,7 +2151,7 @@ export function SellPage() {
                 {busy ? 'กำลังส่ง...' : checking ? 'กำลังตรวจไอดี...' : needKyc ? (needFields ? 'ถัดไป: ตรวจทานข้อมูล' : '📝 ลงทะเบียนผู้ฝากขาย') : '📨 ส่งคำขอฝากขาย'}</button>
               <p className="bs-sub" style={{ marginTop: 10, textAlign: 'center' }}>{regOnly
                 ? 'ลงทะเบียนครั้งแรก แล้วทักแชทร้านเพื่อยืนยัน · ยังไม่ต้องโอนเหรียญ'
-                : 'โอนเหรียญเข้าไอดีร้านก่อน แล้วกดส่งคำขอ · ร้านตรวจเหรียญแล้วโอนเงินทดรองเข้าบัญชีที่ลงทะเบียนไว้เท่านั้น'}</p>
+                : 'ส่งคำขอ → โอนเหรียญเข้าไอดีร้าน → กด "โอนเหรียญเรียบร้อยแล้ว" · ร้านโอนเงินทดรองเข้าบัญชีที่ลงทะเบียนไว้เท่านั้น'}</p>
               </>)}
             </>
           )}
