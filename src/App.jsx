@@ -1788,7 +1788,7 @@ export function SellPage() {
     needFields && !kyc.bank && 'ธนาคาร',
     needFields && !(acct.length >= (bank?.len || 10) && acct.length <= 15) && 'เลขบัญชี',
     !needFields && !(info?.accounts || []).length && 'ไม่พบบัญชีที่เคยเติม (ทักแชทร้าน)',
-    !needFields && (info?.accounts || []).length > 1 && pick === null && 'เลือกบัญชีรับเงิน',
+    // 3 ธ.ค.: บัญชีบนสุดถูกเลือกไว้ก่อนแล้ว → ไม่ต้องบังคับกดเลือก (ลบเงื่อนไข "เลือกบัญชีรับเงิน")
     needId && !kyc.image && 'รูปบัตร + ลายมือ',
     !(kyc.adult && kyc.consent && kyc.accept) && 'ติ๊กยอมรับเงื่อนไข (อายุ 18+ · PDPA · เงื่อนไขฝากขาย)',
   ].filter(Boolean) : [];
@@ -2107,10 +2107,12 @@ export function SellPage() {
                       {(info?.accounts || []).length === 0 && (
                         <div className="bs-alert bad">ไม่พบบัญชีที่เคยเติมของไอดีนี้ กรุณาทักแชทร้าน</div>)}
                       {(info?.accounts || []).map((a) => {
-                        const on = (info.accounts.length === 1) || pick === a.i;
+                        // 3 ธ.ค. ร้านสั่ง: เลือกบัญชีบนสุดไว้ก่อนเสมอ + ป้าย "เลือกอยู่" (เหมือนปุ่มเลือกเกม) · ส่งไปบอทก็ใช้บัญชีบนสุดอยู่แล้ว
+                        const on = (pick ?? info.accounts[0]?.i) === a.i;
                         return (
                           <button key={a.i} type="button" className="bs-opt" role="radio" aria-checked={on}
                             style={{ textAlign: 'left', padding: '12px 14px' }} onClick={() => setPick(a.i)}>
+                            {on && <span className="bs-tag">เลือกอยู่</span>}
                             <b>{a.bank || 'ธนาคาร'} {a.account}</b>
                             <span className="s">ชื่อ {a.first_name || '-'}</span>
                           </button>);
