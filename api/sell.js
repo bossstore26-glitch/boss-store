@@ -23,8 +23,9 @@ export default async function handler(req, res) {
     }
     const b = req.body || {};
     // 28 พ.ย.: ถามสถานะคำขอ (โอนเงินแล้ว + สลิป) · รหัสลับส่งใน body ไม่ใส่ใน URL
-    if (b.action === 'status' || b.action === 'cancel') {  // 2 ธ.ค.: cancel = ลูกค้ายกเลิกคำขอเอง (ยังไม่จ่าย)
-      const r = await fetch(`${base}/shop/sell/${b.action === 'cancel' ? 'cancel' : 'status'}`, {
+    // 2 ธ.ค.: cancel = ลูกค้ายกเลิกคำขอเอง (ยังไม่จ่าย) · 3 ธ.ค.: transferred = ลูกค้ากด "โอนเหรียญเรียบร้อยแล้ว"
+    if (b.action === 'status' || b.action === 'cancel' || b.action === 'transferred') {
+      const r = await fetch(`${base}/shop/sell/${b.action}`, {
         method: 'POST', headers: { 'Content-Type': 'application/json' },
         body: JSON.stringify({ code: String(b.code ?? '').toUpperCase().slice(0, 8), token: String(b.token ?? '').slice(0, 64) }),
         signal: AbortSignal.timeout(15000),
@@ -48,7 +49,8 @@ export default async function handler(req, res) {
     const r = await fetch(`${base}/shop/sell/new`, {
       method: 'POST',
       headers: { 'Content-Type': 'application/json' },
-      body: JSON.stringify({ game: String(b.game ?? ''), game_id: String(b.game_id ?? ''), coins: String(b.coins ?? ''), kyc, ip }),
+      body: JSON.stringify({ game: String(b.game ?? ''), game_id: String(b.game_id ?? ''), coins: String(b.coins ?? ''), kyc, ip,
+        wait_transfer: b.wait_transfer === true }),
       signal: AbortSignal.timeout(25000),
     });
     return res.status(200).json(await r.json());
