@@ -2150,10 +2150,10 @@ export function SellPage() {
               })()}
               <button type="button" className="bs-btn primary" style={{ marginTop: 14 }} disabled={!ready}
                 onClick={() => (needKyc && needFields ? setReviewing(true) : submit())}>
-                {busy ? 'กำลังส่ง...' : checking ? 'กำลังตรวจไอดี...' : needKyc ? (needFields ? 'ถัดไป: ตรวจทานข้อมูล' : '📝 ลงทะเบียนผู้ฝากขาย') : '📨 ส่งคำขอฝากขาย'}</button>
+                {busy ? 'กำลังส่ง...' : checking ? 'กำลังตรวจไอดี...' : needKyc ? (needFields ? 'ถัดไป: ตรวจทานข้อมูล' : '📝 ลงทะเบียนผู้ฝากขาย') : 'ยืนยัน'}</button>
               <p className="bs-sub" style={{ marginTop: 10, textAlign: 'center' }}>{regOnly
                 ? 'ลงทะเบียนครั้งแรก แล้วทักแชทร้านเพื่อยืนยัน · ยังไม่ต้องโอนเหรียญ'
-                : 'ส่งคำขอ → โอนเหรียญเข้าไอดีร้าน → กด "โอนเหรียญเรียบร้อยแล้ว" · ร้านโอนเงินทดรองเข้าบัญชีที่ลงทะเบียนไว้เท่านั้น'}</p>
+                : 'กดยืนยัน → โอนเหรียญเข้าไอดีร้าน → กด "โอนเหรียญเรียบร้อยแล้ว" · ร้านโอนเงินทดรองเข้าบัญชีที่ลงทะเบียนไว้เท่านั้น'}</p>
               </>)}
             </>
           )}
