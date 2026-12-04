@@ -1701,6 +1701,16 @@ function SellStatus({ req, compact = false, hideDone = false, payTo = '', estThb
   if (!st) {
     return (<div className="bs-alert info" style={{ marginTop: 10 }}>{head}<br />กำลังโหลดสถานะ…</div>);
   }
+  // 5 ธ.ค. ร้านสั่ง: เหรียญที่โอนมาไม่ตรงคำขอ → บอทยกเลิกให้ · บอกลูกค้าทำรายการใหม่ตามจำนวนที่โอนจริง
+  if (st.status === 'cancelled' && st.mismatch) {
+    return (
+      <div className="bs-alert bad" style={{ marginTop: 10 }}>{head}<br />
+        <b>❗ จำนวนเหรียญที่โอนมาไม่ตรงกับคำขอ · คำขอนี้ถูกยกเลิก</b><br />
+        ร้านพบเหรียญ {st.mismatch.found ? <b>{fmtM(st.mismatch.found)}</b> : '-'} แต่คำขอคือ <b>{fmtM(st.mismatch.asked || st.coins || 0)}</b><br />
+        👉 กรุณาทำรายการใหม่ด้านล่าง ใส่จำนวน {st.mismatch.found ? <b>{fmtM(st.mismatch.found)}</b> : 'ให้ตรงกับที่โอน'} แล้วกดยืนยัน
+        แล้วกด "ส่งเหรียญเรียบร้อยแล้ว" ได้เลย <b>ไม่ต้องโอนเหรียญซ้ำ</b>
+      </div>);
+  }
   // 3 ธ.ค.: กล่อง "คำขอล่าสุด" บนสุด ไม่โชว์รายการที่ยกเลิก/ไม่พบ (ดูได้ในประวัติ)
   if (hideDone && ['cancelled', 'unknown'].includes(st.status)) return null;
   // 3 ธ.ค. ร้านสั่ง: ส่งคำขอแล้วยังไม่แจ้งร้าน → ลูกค้าโอนเหรียญในเกม แล้วกด "✅ โอนเหรียญเรียบร้อยแล้ว" ร้านถึงได้การ์ด
@@ -1919,6 +1929,7 @@ export function SellPage() {
   }, [game]);  // eslint-disable-line react-hooks/exhaustive-deps
 
   const unit = game === 'siam' ? 100_000_000 : 1_000_000;
+  const isWallet = !!info?.payout?.wallet;  // 5 ธ.ค.: ต้องประกาศก่อนใช้ใน est (เดิมอยู่ข้างล่าง → ใส่จำนวนแล้วหน้าเว็บดับ)
   const estRaw = info?.rate && coins ? (coins / unit) * Number(info.rate) : null;
   // 4 ธ.ค. ร้านสั่ง: รับเข้าวอเล็ต → ปัดลงให้ลงท้ายด้วย 0 (225 → 220) · แจ้งลูกค้าก่อนกดยืนยัน
   const est = estRaw != null && isWallet ? Math.floor(Math.round(estRaw * 100) / 100 / 10) * 10 : estRaw;
@@ -1957,7 +1968,6 @@ export function SellPage() {
   ].filter(Boolean) : [];
   const minOk = coins >= (info?.min_coins || unit);
   // 4 ธ.ค. ร้านสั่ง: รับเงินเข้าทรูมันนี่ วอเล็ต → ยอดปัดลงลงท้าย 0 และต้อง ≥ 100 บาท (ร้านโอนจากธนาคารเข้าวอเล็ต)
-  const isWallet = !!info?.payout?.wallet;
   const walletThb = info?.rate ? Math.floor(Math.round((coins / unit) * Number(info.rate) * 100) / 100 / 10) * 10 : 0;
   const walletOk = !isWallet || !(coins > 0) || walletThb >= 100;
   // 28 พ.ย. ร้านสั่ง: ค้นไอดีในเกมเหมือนฝั่งซื้อ (จอรับเหรียญ) · ไม่พบ = ห้ามไปต่อ · ค้นไม่ได้ชั่วคราว = ไปต่อได้
