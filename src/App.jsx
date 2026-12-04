@@ -81,6 +81,7 @@ export const BANKS = [
   { code: '011', name: 'ttb', len: 10, logo: 'ttb', color: '#ffffff' },  // 24 พ.ย. ร้านสั่ง: ใช้โลโก้ ttb สี (ฟ้า/ส้ม/น้ำเงิน) บนพื้นขาว
   { code: '030', name: 'ออมสิน', len: 12, logo: 'gsb', color: '#eb198d' },
   { code: '034', name: 'ธ.ก.ส.', len: 12, logo: 'baac', color: '#4b9b1d' },
+  { code: '069', name: 'เกียรตินาคินภัทร', len: 14, lens: [10, 14], logo: 'kkp', color: '#7b67ee' },  // 4 ธ.ค. ร้านสั่ง: เพิ่มไว้ล่างสุด · รับ 10 หรือ 14 หลัก
   { code: 'other', name: 'อื่นๆ', len: 0 },
 ];
 
@@ -110,7 +111,7 @@ export function BankPicker({ value, onPick, invalid, placeholder, otherLabel, on
     return () => { document.removeEventListener('pointerdown', close); document.removeEventListener('keydown', esc); };
   }, [open, onBlur]);
   const sel = BANKS.find((b) => b.code === value);
-  const label = (b) => `${b.code === 'other' ? otherLabel : b.name}${b.len ? ` (${b.len} หลัก)` : ''}`;
+  const label = (b) => `${b.code === 'other' ? otherLabel : b.name}${b.len ? ` (${b.lens ? b.lens.join(' หรือ ') : b.len} หลัก)` : ''}`;
   return (
     <div ref={ref} style={{ position: 'relative' }}>
       <button
@@ -1925,7 +1926,7 @@ export function SellPage() {
     needFields && !/^0\d{9}$/.test(phone) && 'เบอร์โทร 10 หลัก',
     needId && !thaiIdOk(kyc.nid) && 'เลขบัตรประชาชน',
     needFields && !kyc.bank && 'ธนาคาร',
-    needFields && !(acct.length >= (bank?.len || 10) && acct.length <= 15) && 'เลขบัญชี',
+    needFields && !(bank?.lens ? bank.lens.includes(acct.length) : (acct.length >= (bank?.len || 10) && acct.length <= 15)) && 'เลขบัญชี',
     !needFields && !(info?.accounts || []).length && 'ไม่พบบัญชีที่เคยเติม (ทักแชทร้าน)',
     // 3 ธ.ค.: บัญชีบนสุดถูกเลือกไว้ก่อนแล้ว → ไม่ต้องบังคับกดเลือก (ลบเงื่อนไข "เลือกบัญชีรับเงิน")
     needId && !kyc.image && 'รูปบัตร + ลายมือ',
@@ -2436,7 +2437,7 @@ export default function App() {
   const [bankHistory, setBankHistory] = useState([]);  // 17 พ.ย. ร้านสั่ง: จำบัญชีที่เคยกรอก มากสุด 3 รายการ [{code, acc}]
   const bankInfo = BANKS.find((b) => b.code === bankCode);
   const bankLen = bankInfo ? bankInfo.len : 10;  // 'อื่นๆ' = 10–15
-  const bankAccOk = bankInfo && (bankInfo.len ? bankAcc.length === bankInfo.len : bankAcc.length >= 10 && bankAcc.length <= 15);
+  const bankAccOk = bankInfo && (bankInfo.lens ? bankInfo.lens.includes(bankAcc.length) : bankInfo.len ? bankAcc.length === bankInfo.len : bankAcc.length >= 10 && bankAcc.length <= 15);
 
   useEffect(() => {
     try {
@@ -2869,7 +2870,7 @@ export default function App() {
   </div>
 
   <label htmlFor="bankAcc" style={{ fontSize: 14, fontWeight: 800, display: 'block', margin: '12px 0 6px', color: 'var(--ink)' }}>
-                  {t('bankLabel')} <span style={{ color: 'var(--red)' }}>* {bankInfo && !bankInfo.len ? t('digitAny') : t(bankLen === 12 ? 'digit12' : 'digit10')}</span>
+                  {t('bankLabel')} <span style={{ color: 'var(--red)' }}>* {bankInfo?.lens ? t('digit1014') : bankInfo && !bankInfo.len ? t('digitAny') : t(bankLen === 12 ? 'digit12' : 'digit10')}</span>
                 </label>
                 <input
                   id="bankAcc"
@@ -2879,7 +2880,7 @@ export default function App() {
                   value={bankAcc}
                   onChange={(e) => { setBankAcc(e.target.value.replace(/\D/g, '').slice(0, bankInfo && bankInfo.len ? bankInfo.len : 15)); setBankTouched(true); }}
                   onBlur={() => setBankTouched(true)}
-                  placeholder={bankLen === 12 ? 'กรอก 12 หลัก เช่น 020012345678' : 'กรอก 10 หลัก เช่น 1234567890'}
+                  placeholder={bankInfo?.lens ? 'กรอก 10 หรือ 14 หลัก' : bankLen === 12 ? 'กรอก 12 หลัก เช่น 020012345678' : 'กรอก 10 หลัก เช่น 1234567890'}
                   aria-invalid={bankTouched && !bankAccOk}
                   style={{
                     width: '100%', padding: '13px 14px', borderRadius: 14,
@@ -2897,7 +2898,7 @@ export default function App() {
                   </div>
                 ) : bankTouched && !bankAccOk ? (
                   <div style={{ fontSize: 12.5, marginTop: 6, color: 'var(--red)', fontWeight: 700 }}>
-                    ⚠️ {bankInfo && !bankInfo.len ? t('bankErrAny') : t(bankLen === 12 ? 'bankErr12' : 'bankErr')}
+                    ⚠️ {bankInfo?.lens ? t('bankErr1014') : bankInfo && !bankInfo.len ? t('bankErrAny') : t(bankLen === 12 ? 'bankErr12' : 'bankErr')}
                   </div>
                 ) : /^0[689]\d{8}$/.test(bankAcc) ? (
                   // ลูกค้ามักใส่เบอร์พร้อมเพย์ → เลขท้ายไม่ตรงสลิป โดนกัก · เตือนแต่ไม่บล็อก (บางบัญชีขึ้นต้นแบบนี้ได้)
