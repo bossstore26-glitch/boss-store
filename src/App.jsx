@@ -1692,6 +1692,12 @@ function SellStatus({ req, compact = false, hideDone = false, payTo = '', estThb
   if (st.status === 'pending' && st.transferred === false) {
     return (
       <div className="bs-alert warn" style={{ marginTop: 10 }}>{head}<br />
+        {/* 4 ธ.ค. ร้านสั่ง (#JA6BTZ กดยืนยันก่อนโอนจริง): บอทเช็ก 5 นาทีไม่เจอเหรียญ → กลับมาหน้านี้ + บอกลูกค้า */}
+        {st.not_found && (
+          <div style={{ margin: '6px 0 10px', padding: '10px 12px', borderRadius: 10, border: '2px solid var(--bad)', background: 'var(--bad-bg)',
+            color: 'var(--ink)', font: '700 15px/1.45 Prompt,sans-serif' }}>
+            ❗ ร้านยังไม่พบเหรียญเข้าไอดีร้าน · โอนเหรียญในเกมให้เสร็จก่อน แล้วกดยืนยันอีกครั้ง
+          </div>)}
         <b>📤 ขั้นต่อไป: โอนเหรียญ {fmtM(req.coins || st.coins || 0)} เข้าไอดีร้าน</b>
         {payLine}
         {st.receive_id && (
