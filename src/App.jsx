@@ -372,6 +372,39 @@ function OrderBox({ pending, visible = true, fallbackAt = 0, review = false }) {
   );
 }
 
+// 4 ธ.ค. ร้านสั่ง: หน้า "รอตรวจสอบ" (เติมครั้งแรก/ยังไม่ผูกบัญชี) รวมกล่องข้อความ+ปุ่มคัดลอกไว้กับปุ่ม LINE/Messenger แบบฝั่งฝากขาย
+function FirstReviewBox({ pending, verify = null, onState = null }) {
+  const [copied, setCopied] = useState(false);
+  const msg = `ยืนยันตัวตนเติมครั้งแรก ออเดอร์ #${pending.id} ไอดี ${pending.gameId}`;
+  return (
+    <div className="bs-alert warn" style={{ border: '2px solid var(--warn)' }}>
+      <b style={{ display: 'block', font: '800 16px/1.35 Prompt,sans-serif' }}>📩 ได้รับเงินแล้ว · ติดต่อแอดมินเพื่อรับเหรียญ</b>
+      <div style={{ marginTop: 8, padding: '9px 11px', borderRadius: 10, border: '1px solid var(--bad-line)', background: 'var(--bad-bg)', color: 'var(--bad)', font: '700 13px/1.45 Prompt,sans-serif' }}>
+        ⚠️ เติมครั้งแรกต้องยืนยันตัวตน (ทำครั้งเดียว)<br />ต้องทักแชทส่งรหัสให้แอดมินก่อน ร้านถึงจะส่งเหรียญให้ครับ
+      </div>
+      <div style={{ marginTop: 10, fontWeight: 700, fontSize: 13 }}>1. กดคัดลอกข้อความนี้</div>
+      <div style={{ display: 'flex', gap: 8, alignItems: 'center', marginTop: 6, padding: '10px 12px', borderRadius: 10,
+        background: 'rgba(0,0,0,.25)', border: '1px dashed currentColor' }}>
+        <b style={{ flex: 1, wordBreak: 'break-word', color: 'var(--ink)', fontSize: 13, lineHeight: 1.4 }}>{msg}</b>
+        <button type="button" className="bs-btn primary" style={{ width: 'auto', flex: 'none', padding: '8px 12px', fontSize: 13.5, margin: 0 }}
+          onClick={async () => { await copyToClipboard(msg); setCopied(true); setTimeout(() => setCopied(false), 2000); }}>
+          {copied ? '✓ คัดลอกแล้ว' : '📋 คัดลอก'}</button>
+      </div>
+      <div style={{ marginTop: 10, fontWeight: 700, fontSize: 13 }}>2. กดปุ่มด้านล่าง ส่งข้อความให้แอดมิน</div>
+      <div style={{ display: 'flex', gap: 8, marginTop: 8 }}>
+        <a className="bs-btn" style={{ flex: 1, background: '#06C755', color: '#fff' }} href={LINE_OA_URL} target="_blank" rel="noopener noreferrer">LINE</a>
+        <a className="bs-btn" style={{ flex: 1, background: '#0084FF', color: '#fff' }} href={MESSENGER_URL} target="_blank" rel="noopener noreferrer">
+          Messenger<span className="bs-badge" style={{ marginLeft: 6, background: '#fff', whiteSpace: 'nowrap', flex: 'none', padding: '4px 7px' }}>เร็วสุด</span>
+        </a>
+      </div>
+      <div className="bs-cap" style={{ marginTop: 10, lineHeight: 1.5 }}>
+        ไม่ต้องโอนหรืออัปสลิปซ้ำ · หลังแอดมินยืนยันจะได้รับเหรียญทันที<br />(ครั้งต่อไปจากบัญชีเดิม เหรียญเข้าอัตโนมัติ)
+      </div>
+      {verify && onState && <VerifyBox pending={pending} verify={verify} onState={onState} />}
+    </div>
+  );
+}
+
 // ป๊อปอัปเมื่อบอทส่งเหรียญเข้าไอดีเสร็จจริง กด "ตกลง" กลับหน้าแรก
 function DeliveredPopup({ pending, onOk, bonus = 0 }) {
   return (
@@ -1163,12 +1196,24 @@ function BankPromptPayCard({ pending, onDone, onCancel }) {
       <QrPreview src={preview} onClose={() => setPreview(null)} />
       {status === 'delivered' && <DeliveredPopup pending={pending} onOk={onDone} bonus={bonus} />}
 
-      <div className="bs-row" style={{ marginBottom: 12, alignItems: 'flex-end' }}>
+      <div className="bs-row" style={{ marginBottom: 12, alignItems: 'center', justifyContent: 'space-between' }}>
         <h1 className="bs-h1" style={{ fontSize: 28 }}>
           {paid ? 'กำลังส่งเหรียญ' : review ? 'รอตรวจสอบ' : 'สแกนจ่าย'}
         </h1>
+        {review && !bankwait && (
+          <span className="bs-badge" style={{ marginLeft: 8, background: 'var(--warn-bg)', color: 'var(--warn)', borderColor: 'color-mix(in srgb,var(--warn) 40%,transparent)' }}>ต้องทักแอดมิน</span>
+        )}
       </div>
-      <OrderBox pending={pending} visible={status !== 'idle' || !!msg} review={review && !bankwait}
+      {review && !bankwait ? (
+        <div className="bs-qrbox" style={{ display: 'flex', alignItems: 'center', justifyContent: 'space-between', gap: 10, padding: '12px 14px' }}>
+          <div>
+            <div style={{ fontWeight: 700, fontSize: 14 }}>{gameOf(pending.game).short} · ไอดี {pending.gameId}</div>
+            <div className="bs-gold" style={{ font: '700 13.5px/1.35 Prompt,sans-serif', marginTop: 2 }}>{formatChips(pending.chips, pending.game)} เหรียญ ({money} บาท)</div>
+          </div>
+          <span className="bs-muted" style={{ font: '700 13px/1 Prompt,sans-serif' }}>#{pending.id}</span>
+        </div>
+      ) : (<>
+      <OrderBox pending={pending} visible={status !== 'idle' || !!msg} review={false}
         fallbackAt={pending.qrExpiresAt ? (pending.qrExpiresAt - 10 * 60 + 3 * 60) * 1000 : 0} />
 
       <div className="bs-qrbox">
@@ -1206,6 +1251,7 @@ function BankPromptPayCard({ pending, onDone, onCancel }) {
           </div>
         )}
       </div>
+      </>)}
 
       <div style={{ marginTop: 16 }}>
         {paid ? (
@@ -1214,21 +1260,7 @@ function BankPromptPayCard({ pending, onDone, onCancel }) {
             <span>{t('sendingCoins')}</span>
           </div>
         ) : review && !bankwait ? (
-          // ร้านสั่ง 14 พ.ย.: ถูกกักตรวจ (ไอดีใหม่/ชื่อไม่ตรง) → ให้ทักเพจส่งสลิปที่มีบันทึกช่วยจำ ยืนยันว่าโอนเองจริง
-          <div className="bs-alert warn">
-            <b>✅ {t('firstVerify')}</b>
-            <div style={{ marginTop: 6, lineHeight: 1.6 }}>
-              {t('chatShop')}
-            </div>
-            <div style={{ display: 'flex', gap: 8, marginTop: 10 }}>
-              <a className="bs-btn" style={{ flex: 1, background: '#06C755', color: '#fff' }} href={LINE_OA_URL} target="_blank" rel="noopener noreferrer">LINE</a>
-              <a className="bs-btn" style={{ flex: 1, background: '#0084FF', color: '#fff' }} href={MESSENGER_URL} target="_blank" rel="noopener noreferrer">
-                Messenger<span className="bs-badge" style={{ marginLeft: 6, background: '#fff', whiteSpace: 'nowrap', flex: 'none', padding: '4px 7px' }}>เร็วสุด</span>
-              </a>
-            </div>
-            <div className="bs-cap" style={{ marginTop: 8 }}>{t('noReupload')}</div>
-            {verify && <VerifyBox pending={pending} verify={verify} onState={setVerify} />}
-          </div>
+          <FirstReviewBox pending={pending} verify={verify} onState={setVerify} />
         ) : review ? (
           <div className="bs-alert warn" style={{ display: 'flex', gap: 8 }}>
             <Loader2 className="w-5 h-5 shrink-0 bs-spin" />
@@ -1417,10 +1449,7 @@ function TrueMoneyCard({ pending, onDone, onCancel }) {
             </button>
           </div>
         ) : review ? (
-          <div className="bs-alert warn">
-            ได้รับเงินแล้ว ✅ ร้านกำลังตรวจสอบก่อนส่งเหรียญ (ไอดีใหม่หรือเบอร์ผู้โอนใหม่ ตรวจครั้งแรกครั้งเดียว)
-            <br />ทักแชทเพจ BOSS STORE พร้อมรหัส <b>#{pending.id}</b> จะได้รับเหรียญเร็วขึ้น
-          </div>
+          <FirstReviewBox pending={pending} />
         ) : (
           <>
             {pending.verified === false && (
