@@ -1344,13 +1344,70 @@ function BankPromptPayCard({ pending, onDone, onCancel }) {
 // ทรูมันนี่: กดเปิดแอป (มือถือ) หรือสแกน QR ลิงก์ (คอม) ยอดและข้อความถูกกรอกให้แล้ว
 function TrueMoneyCard({ pending, onDone, onCancel }) {
   const canvasRef = useRef(null);
+  const slipFileRef = useRef(null);
   const [status, setStatus] = useState('waiting');
   const [bonus, setBonus] = useState(0);
+  // 4 ธ.ค. ร้านสั่ง: เฉพาะลูกค้าใหม่ (verified === false) → อัปสลิปเก็บไว้ (ไม่เสียโทเคนตรวจ) แล้วเด้งปุ่มทักแอดมินทันที
+  const isNewTmn = pending.verified === false;
+  const slipKey = `bossstore_tmnslip_${pending.id}`;
+  const [slipUploaded, setSlipUploaded] = useState(() => {
+    try { return localStorage.getItem(slipKey) === '1'; } catch { return false; }
+  });
+  const [slipBusy, setSlipBusy] = useState(false);
+  const [slipErr, setSlipErr] = useState('');
+  const [returnPrompt, setReturnPrompt] = useState(false);
   // ไอดีใหม่: ร้านส่ง OTP ไปที่เบอร์ทรูมันนี่ที่โอน ลูกค้ากรอกแล้วได้เหรียญทันที
   const [otpInfo, setOtpInfo] = useState(null);
   const [otp, setOtp] = useState('');
   const [otpMsg, setOtpMsg] = useState('');
   const [otpBusy, setOtpBusy] = useState(false);
+
+  const uploadTmnSlip = async (file) => {
+    if (!file) return;
+    setSlipBusy(true);
+    setSlipErr('');
+    try {
+      const image = await slipToDataUrl(file);
+      const r = await fetch('/api/promptpay-slip', {
+        method: 'POST',
+        headers: { 'Content-Type': 'application/json' },
+        body: JSON.stringify({
+          truemoney: true, code: pending.id, image,
+          game: pending.game, gameId: pending.gameId, amount: pending.amount,
+        }),
+      });
+      const d = await r.json();
+      if (d.status === 'ok') {
+        setSlipUploaded(true);
+        try { localStorage.setItem(slipKey, '1'); } catch { /* ข้ามได้ */ }
+      } else {
+        setSlipErr(d.message || 'ส่งสลิปไม่สำเร็จ กรุณาลองใหม่');
+      }
+    } catch {
+      setSlipErr('เชื่อมต่อร้านไม่ได้ชั่วคราว ลองอัปใหม่อีกครั้ง หรือทักแชทเพจพร้อมสลิป');
+    }
+    setSlipBusy(false);
+    if (slipFileRef.current) slipFileRef.current.value = '';
+  };
+
+  // ลูกค้าใหม่สลับไปโอนในแอป TrueMoney แล้วกลับมาหน้าเว็บ (≥ 5 วิ) → เด้งถามให้อัปสลิป
+  const statusRef = useRef(status);
+  const uploadedRef = useRef(slipUploaded);
+  statusRef.current = status;
+  uploadedRef.current = slipUploaded;
+  useEffect(() => {
+    if (!isNewTmn) return undefined;
+    let hiddenAt = 0;
+    const onVis = () => {
+      if (document.hidden) { hiddenAt = Date.now(); return; }
+      if (hiddenAt && Date.now() - hiddenAt >= 5000 && statusRef.current === 'waiting' && !uploadedRef.current) {
+        setReturnPrompt(true);
+      }
+      hiddenAt = 0;
+    };
+    document.addEventListener('visibilitychange', onVis);
+    return () => document.removeEventListener('visibilitychange', onVis);
+  }, [isNewTmn]);
 
   const otpCall = async (action) => {
     setOtpBusy(true);
@@ -1399,13 +1456,52 @@ function TrueMoneyCard({ pending, onDone, onCancel }) {
 
   const paid = status === 'paid' || status === 'delivered';
   const review = status === 'review';
+  const showFirstReview = (review && !otpInfo) || (isNewTmn && slipUploaded && !paid);
 
   return (
     <>
+      <style>{NUDGE_CSS}</style>
+      <input ref={slipFileRef} type="file" accept="image/*" className="hidden" onChange={(e) => uploadTmnSlip(e.target.files?.[0])} />
+      {returnPrompt && isNewTmn && !slipUploaded && status === 'waiting' && (
+        <div className="bs-modal" role="dialog" aria-modal="true" aria-labelledby="tmn-return-title">
+          <div className="bs-card" style={{ textAlign: 'center' }}>
+            <div style={{ fontSize: 44 }} aria-hidden="true">📎</div>
+            <h2 id="tmn-return-title" className="bs-h2" style={{ marginTop: 6 }}>โอนทรูมันนี่เสร็จแล้วใช่ไหม?</h2>
+            <p className="bs-sub">
+              อัปโหลดสลิปเพื่อยืนยันตัวตนครั้งแรกและรับ <b className="bs-gold">{formatChips(pending.chips, pending.game)} เหรียญ</b>
+              <br />เข้าไอดี <b className="bs-ink">{pending.gameId}</b>
+            </p>
+            <button
+              type="button"
+              autoFocus
+              onClick={() => { setReturnPrompt(false); slipFileRef.current?.click(); }}
+              className="bs-btn primary upload-nudge"
+              style={{ marginTop: 18 }}
+            >
+              📎 เลือกสลิปจากแอป TrueMoney
+            </button>
+            <button type="button" onClick={() => setReturnPrompt(false)} className="bs-link muted" style={{ marginTop: 12 }}>
+              ยังไม่ได้โอน
+            </button>
+          </div>
+        </div>
+      )}
       {status === 'delivered' && <DeliveredPopup pending={pending} onOk={onDone} bonus={bonus} />}
-      <div className="bs-row" style={{ marginBottom: 12, alignItems: 'flex-end' }}>
-        <h1 className="bs-h1" style={{ fontSize: 28 }}>{paid ? 'กำลังส่งเหรียญ' : review ? 'รอตรวจสอบ' : 'โอนทรูมันนี่'}</h1>
+      <div className="bs-row" style={{ marginBottom: 12, alignItems: 'center', justifyContent: 'space-between' }}>
+        <h1 className="bs-h1" style={{ fontSize: 28 }}>{paid ? 'กำลังส่งเหรียญ' : showFirstReview || review ? 'รอตรวจสอบ' : 'โอนทรูมันนี่'}</h1>
+        {showFirstReview && (
+          <span className="bs-badge" style={{ marginLeft: 8, background: 'var(--warn-bg)', color: 'var(--warn)', borderColor: 'color-mix(in srgb,var(--warn) 40%,transparent)' }}>ต้องทักแอดมิน</span>
+        )}
       </div>
+      {showFirstReview ? (
+        <div className="bs-qrbox" style={{ display: 'flex', alignItems: 'center', justifyContent: 'space-between', gap: 10, padding: '12px 14px' }}>
+          <div>
+            <div style={{ fontWeight: 700, fontSize: 14 }}>{gameOf(pending.game).short} · ไอดี {pending.gameId}</div>
+            <div className="bs-gold" style={{ font: '700 13.5px/1.35 Prompt,sans-serif', marginTop: 2 }}>{formatChips(pending.chips, pending.game)} เหรียญ ({pending.amount.toLocaleString(undefined, { minimumFractionDigits: 2 })} บาท)</div>
+          </div>
+          <span className="bs-muted" style={{ font: '700 13px/1 Prompt,sans-serif' }}>#{pending.id}</span>
+        </div>
+      ) : (<>
       <OrderBox
         pending={pending}
         visible={status !== 'waiting'}
@@ -1417,6 +1513,7 @@ function TrueMoneyCard({ pending, onDone, onCancel }) {
         <div className="big">{pending.amount.toLocaleString(undefined, { minimumFractionDigits: 2 })}<small>บาท</small></div>
         <div className="bs-gold" style={{ font: '700 14px/1.4 Prompt,sans-serif' }}>{formatChips(pending.chips, pending.game)} เหรียญ</div>
       </div>
+      </>)}
 
       <div style={{ marginTop: 16 }}>
         {paid ? (
@@ -1449,32 +1546,60 @@ function TrueMoneyCard({ pending, onDone, onCancel }) {
               ไม่ได้รับ SMS? ขอรหัสใหม่
             </button>
           </div>
-        ) : review ? (
-          <FirstReviewBox pending={pending} />
+        ) : showFirstReview ? (
+          <>
+            {slipUploaded && (
+              <div className="bs-alert good" style={{ marginBottom: 10, textAlign: 'center', fontWeight: 700, padding: '8px 12px' }}>
+                ✅ เก็บสลิปทรูมันนี่เรียบร้อยแล้ว
+              </div>
+            )}
+            <FirstReviewBox pending={pending} />
+            {isNewTmn && !slipUploaded && (
+              <div style={{ marginTop: 10 }}>
+                <button type="button" disabled={slipBusy} onClick={() => slipFileRef.current?.click()} className="bs-btn ghost">
+                  {slipBusy ? (<><Loader2 className="w-5 h-5 bs-spin" /> กำลังส่งสลิป...</>) : '📎 แนบสลิปทรูมันนี่ให้แอดมิน (แนะนำ)'}
+                </button>
+                {slipErr && <div className="bs-alert bad" style={{ marginTop: 8, textAlign: 'center' }}>{slipErr}</div>}
+              </div>
+            )}
+          </>
         ) : (
           <>
-            {pending.verified === false && (
-              <div className="bs-alert info" style={{ fontSize: 12.5, marginBottom: 12 }}>
-                {pending.amount > 300
-                  ? 'ไอดีนี้เติมครั้งแรก ยอดเกิน 300 บาท: ร้านจะตรวจสอบก่อนส่งเหรียญ (ทักแชทเพจพร้อมรหัสออเดอร์เพื่อให้เร็วขึ้น)'
-                  : 'ไอดีนี้เติมครั้งแรก: หลังโอน จะมีรหัสยืนยันทาง SMS ไปที่เบอร์ทรูมันนี่ที่ใช้โอน กรอกในหน้านี้เพื่อรับเหรียญ'}
-                {' '}(ป้องกันมิจฉาชีพ ทำครั้งแรกครั้งเดียว) ครั้งต่อไปจากเบอร์เดิมได้รับเหรียญทันที
+            {isNewTmn && (
+              <div className="bs-alert warn" style={{ fontSize: 12.5, marginBottom: 12 }}>
+                <b>📌 ไอดีนี้เติมครั้งแรก (ยืนยันตัวตนครั้งเดียว)</b><br />
+                โอนเงินในแอป TrueMoney เสร็จแล้ว <b>กรุณากลับมาอัปโหลดสลิปที่หน้านี้</b> เพื่อติดต่อแอดมินรับเหรียญ (ครั้งต่อไปจากเบอร์เดิม เหรียญเข้าอัตโนมัติไม่ต้องอัปสลิป)
               </div>
             )}
             <ol className="bs-steps">
               <li><i>1</i><span>กดปุ่มด้านล่าง เปิดแอปทรูมันนี่ (ยอดและข้อความกรอกไว้ให้แล้ว)</span></li>
-              <li><i>2</i><span>ห้ามแก้<b>จำนวนเงิน</b>และ<b>ข้อความ</b> ในหน้าโอน ไม่งั้นระบบส่งเหรียญอัตโนมัติไม่ได้</span></li>
-              <li><i>3</i><span>โอนเสร็จ กลับมาหน้านี้ เหรียญเข้าอัตโนมัติ</span></li>
+              <li><i>2</i><span>ห้ามแก้<b>จำนวนเงิน</b>และ<b>ข้อความ</b> ในหน้าโอน ไม่งั้นระบบจับคู่ออเดอร์ไม่ได้</span></li>
+              <li><i>3</i><span>{isNewTmn
+                ? <>โอนเสร็จ กลับมาหน้านี้ แล้วกดปุ่ม <b>"อัปโหลดสลิป"</b> ด้านล่างเพื่อรับเหรียญ</>
+                : 'โอนเสร็จ กลับมาหน้านี้ เหรียญเข้าอัตโนมัติ'}</span></li>
             </ol>
             <a href={pending.url} target="_blank" rel="noopener noreferrer" className="bs-btn tmn" style={{ marginTop: 18 }}>
               เปิดแอป TrueMoney เพื่อโอน <ArrowRight className="w-4 h-4" />
             </a>
+            {isNewTmn && (
+              <div style={{ marginTop: 12 }}>
+                <button
+                  type="button"
+                  disabled={slipBusy}
+                  onClick={() => slipFileRef.current?.click()}
+                  className={`bs-btn primary ${!slipBusy ? 'upload-nudge' : ''}`}
+                >
+                  {slipBusy ? (<><Loader2 className="w-5 h-5 bs-spin" /> กำลังส่งสลิป...</>) : '📎 โอนเสร็จแล้ว · อัปโหลดสลิปทรูมันนี่'}
+                </button>
+                {slipErr && <div className="bs-alert bad" style={{ marginTop: 8, textAlign: 'center' }}>{slipErr}</div>}
+              </div>
+            )}
             <p className="bs-cap" style={{ marginTop: 14 }}>ใช้คอมอยู่? สแกน QR นี้ด้วยกล้องมือถือ</p>
             <div className="bs-qr" style={{ marginTop: 4 }}>
               <canvas ref={canvasRef} className="w-56 h-auto sm:w-60 block" />
             </div>
             <p className="bs-sub" style={{ display: 'flex', alignItems: 'center', gap: 8, justifyContent: 'center', marginTop: 12 }}>
-              <Loader2 className="w-5 h-5 bs-spin" /> รอการโอนเงิน...
+              <Loader2 className="w-5 h-5 bs-spin" /> {isNewTmn ? 'รอการโอนเงินและอัปโหลดสลิป...' : 'รอการโอนเงิน...'}
             </p>
           </>
         )}
@@ -1939,6 +2064,9 @@ export function SellPage() {
     !(kyc.adult && kyc.consent && kyc.accept) && 'ติ๊กยอมรับเงื่อนไข (อายุ 18+ · PDPA · เงื่อนไขฝากขาย)',
   ].filter(Boolean) : [];
   const minOk = coins >= (info?.min_coins || unit);
+  // 4 ธ.ค. ร้านสั่ง: รับเงินเข้าทรูมันนี่ วอเล็ต → ยอด ≥ 100 บาท และลงท้ายด้วย 0 (ร้านโอนจากธนาคารเข้าวอเล็ต)
+  const estThb = info?.rate ? Math.round((coins / unit) * Number(info.rate) * 100) / 100 : 0;
+  const walletOk = !info?.payout?.wallet || !(coins > 0) || (estThb >= 100 && Math.abs(estThb / 10 - Math.round(estThb / 10)) < 1e-9);
   // 28 พ.ย. ร้านสั่ง: ค้นไอดีในเกมเหมือนฝั่งซื้อ (จอรับเหรียญ) · ไม่พบ = ห้ามไปต่อ · ค้นไม่ได้ชั่วคราว = ไปต่อได้
   const [look, setLook] = useState({ key: '', status: '', image: '' });
   useEffect(() => {
@@ -1961,7 +2089,7 @@ export function SellPage() {
   const blocked = noBuy || idNotFound;
   const idDone = idOk && !!info?.open && !checking && !['', 'checking'].includes(lookNow.status);
   const regOnly = needKyc && !!info?.first_verify;
-  const ready = info?.open && idOk && (regOnly || minOk) && !kycErrors.length && !busy && !idNotFound && lookNow.status !== 'checking'
+  const ready = info?.open && idOk && (regOnly || (minOk && walletOk)) && !kycErrors.length && !busy && !idNotFound && lookNow.status !== 'checking'
     && !noBuy && !showVerify;
 
   const pickImage = async (e) => {
@@ -2395,7 +2523,9 @@ export function SellPage() {
               {/* 1 ธ.ค. ร้านถาม "ทำไมกดลงทะเบียนไม่ได้" → บอกทุกข้อที่ยังขาด (รวมจำนวนเหรียญ) ตัวแดง */}
               {info?.open && idOk && !busy && !checking && !ready && !idNotFound && !noBuy && (() => {
                 const miss = [!regOnly && !(coins > 0) && 'ใส่จำนวนเหรียญ (หรือกดปุ่ม 1M / 5M …)',
-                  !regOnly && coins > 0 && !minOk && 'จำนวนเหรียญถึงขั้นต่ำ', ...kycErrors].filter(Boolean);
+                  !regOnly && coins > 0 && !minOk && 'จำนวนเหรียญถึงขั้นต่ำ',
+                  !regOnly && minOk && !walletOk && `รับเงินเข้าทรูมันนี่ วอเล็ต ยอดต้องไม่ต่ำกว่า 100 บาท และลงท้ายด้วย 0 (ตอนนี้ ${estThb.toLocaleString()} บาท)`,
+                  ...kycErrors].filter(Boolean);
                 return miss.length ? <div className="bs-alert bad" style={{ marginTop: 12 }}>⚠️ ยังขาด: {miss.join(' · ')}</div> : null;
               })()}
               <button type="button" className="bs-btn primary" style={{ marginTop: 14 }} disabled={!ready}
