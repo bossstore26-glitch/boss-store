@@ -18,18 +18,28 @@ export default async function handler(req, res) {
 
   const bot = process.env.BOT_URL;
   if (!bot) return res.status(503).json({ status: 'error', message: 'ระบบยังไม่พร้อม กรุณาทักแชทเพจ' });
-  // verify = สลิปยืนยันตัวตน 0.10 บาท (เปิดเมื่อร้านกด 📎 ใน Telegram) · ร้านสั่ง 14 พ.ย.
-  const path = req.body?.verify ? '/shop/pp/verify' : '/shop/pp/slip';
+  // verify = สลิปยืนยันตัวตน 0.10 บาท (ร้านสั่ง 14 พ.ย.) · truemoney = สลิปทรูมันนี่ลูกค้าใหม่เก็บไว้ไม่ตรวจ API (4 ธ.ค.)
+  const isTmn = !!req.body?.truemoney;
+  const path = isTmn ? '/shop/tmn/slip' : (req.body?.verify ? '/shop/pp/verify' : '/shop/pp/slip');
   try {
     const r = await fetch(`${bot.replace(/\/$/, '')}${path}`, {
       method: 'POST',
       headers: { 'Content-Type': 'application/json', 'ngrok-skip-browser-warning': '1' },
       // IP ลูกค้า ให้บอทจำกัดจำนวนครั้ง/บล็อกคนอัปโหลดมั่ว (กันเผาโทเคน Slip2Go)
-      body: JSON.stringify({ code, image, ip: String(req.headers['x-forwarded-for'] || '').split(',')[0].trim() }),
+      body: JSON.stringify({
+        code,
+        image,
+        ip: String(req.headers['x-forwarded-for'] || '').split(',')[0].trim(),
+        ...(isTmn ? {
+          game: String(req.body?.game ?? 'royal'),
+          gameId: String(req.body?.gameId ?? '').replace(/\D/g, '').slice(0, 12),
+          amount: Number(req.body?.amount) || 0,
+        } : {}),
+      }),
       signal: AbortSignal.timeout(45000),
     });
     const d = await r.json();
-    return res.status(200).json({ status: d.status, message: d.message, triesLeft: d.tries_left });
+    return res.status(200).json({ status: d.status, message: d.message, triesLeft: d.tries_left, cooldown: Number(d.cooldown) || 0 });
   } catch {
     return res.status(503).json({
       status: 'error',
