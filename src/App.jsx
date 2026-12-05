@@ -1843,13 +1843,10 @@ function SellStatus({ req, compact = false, hideDone = false, payTo = '', estThb
             {effectivePayTo ? <><br /><small>เข้าบัญชี {effectivePayTo}</small></> : null}
             {st.ref ? <><br /><small>เลขอ้างอิง {st.ref}</small></> : null}
           </>)}
-          {compact && (st.slip || st.coins_image) && (
+          {compact && st.slip && (
             <button type="button" className="bs-btn ghost" style={{ marginTop: 8, padding: '8px 12px', fontSize: 14 }} onClick={() => setShowImg((v) => !v)}>
               {showImg ? 'ซ่อนสลิป ▲' : '🧾 ดูสลิปโอนเงิน ▼'}</button>)}
-          {showImg && st.coins_image && (<>
-            <small style={{ display: 'block', marginTop: 8 }}>🎮 ร้านรับเหรียญในเกมแล้ว</small>
-            <img src={st.coins_image} alt={`รายการรับเหรียญ #${req.code}`} style={{ display: 'block', width: '100%', marginTop: 4, borderRadius: 8 }} />
-          </>)}
+          {/* 5 ธ.ค. ร้านสั่ง: ไม่ต้องโชว์รูปจอ "ร้านรับเหรียญในเกมแล้ว" ให้ลูกค้า (เหลือสลิปอย่างเดียว) */}
           {showImg && st.slip && (<>
             <small style={{ display: 'block', marginTop: 8 }}>💸 สลิปโอนเงิน</small>
             <img src={st.slip} alt={`สลิปโอนเงิน #${req.code}`} style={{ display: 'block', width: '100%', marginTop: 4, borderRadius: 10 }} />
@@ -1909,7 +1906,9 @@ export function SellPage() {
   const [recheck, setRecheck] = useState(0);
   const [verifyId, setVerifyId] = useState('');
   const [pick, setPick] = useState(null);  // 1 ธ.ค.: บัญชีที่เคยเติมที่ลูกค้าเลือกรับเงิน (เลือกได้ แก้ไม่ได้)
-  useEffect(() => { setVerifyId(''); setPick(null); }, [game, gameId]);
+  const [fullAcct, setFullAcct] = useState('');
+  const [needAcct, setNeedAcct] = useState(null);
+  useEffect(() => { setVerifyId(''); setPick(null); setFullAcct(''); setNeedAcct(null); }, [game, gameId]);
   useEffect(() => {
     let alive = true;
     const t = setTimeout(async () => {
@@ -1992,7 +1991,23 @@ export function SellPage() {
   const blocked = noBuy || idNotFound;
   const idDone = idOk && !!info?.open && !checking && !['', 'checking'].includes(lookNow.status);
   const regOnly = needKyc && !!info?.first_verify;
-  const ready = info?.open && idOk && (regOnly || (minOk && walletOk)) && !kycErrors.length && !busy && !idNotFound && lookNow.status !== 'checking'
+  // 5 ธ.ค. ร้านสั่ง (#VWPET6): บัญชีที่ได้จากสลิปปิดบางหลัก → ลูกค้ากรอกเลขเต็มครั้งเดียว (บอทเช็กว่าตรงกับเลขที่เห็นในสลิป)
+  const pickedAcc = (info?.accounts || []).find((a) => a.i === (pick ?? info?.accounts?.[0]?.i));
+  const needFull = !!(info?.open && idOk && !showVerify && (
+    (info.registered && info.payout?.need_full) || (needKyc && !needFields && pickedAcc?.partial) || needAcct));
+  const fullDigits = fullAcct.replace(/\D/g, '');
+  const fullOk = !needFull || (fullDigits.length >= 10 && fullDigits.length <= 15);
+  const fullLabel = info?.registered && info.payout ? `${info.payout.bank} ${info.payout.account}`
+    : pickedAcc ? `${pickedAcc.bank} ${pickedAcc.account}` : (needAcct ? `${needAcct.bank || ''} ${needAcct.hint || ''}`.trim() : '');
+  const fullBox = needFull ? (
+    <label style={{ display: 'flex', flexDirection: 'column', gap: 6, marginTop: 14, padding: '12px 14px', borderRadius: 12, border: '2px solid var(--warn)', background: 'var(--warn-bg)' }}>
+      <span className="bs-label" style={{ color: 'var(--ink)' }}>🏦 กรอกเลขบัญชีรับเงินให้ครบทุกหลัก (ครั้งเดียว)</span>
+      <small style={{ color: 'var(--ink)' }}>สลิปที่เคยเติมแสดงเลขไม่ครบ ({fullLabel}) · กรอกเลขบัญชีเดียวกันให้เต็ม ร้านจะโอนเข้าเลขนี้</small>
+      <input className="bs-input" inputMode="numeric" maxLength={18} value={fullAcct} placeholder="เลขบัญชี 10–15 หลัก"
+        onChange={(e) => setFullAcct(e.target.value.replace(/[^\d-]/g, ''))} />
+      {fullDigits && !fullOk && <small style={{ color: 'var(--bad)' }}>เลขบัญชีต้องมี 10–15 หลัก</small>}
+    </label>) : null;
+  const ready = info?.open && idOk && (regOnly || (minOk && walletOk)) && fullOk && !kycErrors.length && !busy && !idNotFound && lookNow.status !== 'checking'
     && !noBuy && !showVerify;
 
   const pickImage = async (e) => {
@@ -2008,7 +2023,8 @@ export function SellPage() {
     setErr(''); setBusy(true);
     try {
       // 3 ธ.ค.: wait_transfer = ร้านยังไม่ได้การ์ด จนลูกค้ากด "✅ โอนเหรียญเรียบร้อยแล้ว"
-      const body = { game, game_id: gameId, coins: String(regOnly ? (info?.min_coins || unit) : coins), wait_transfer: true };
+      const body = { game, game_id: gameId, coins: String(regOnly ? (info?.min_coins || unit) : coins), wait_transfer: true,
+        ...(needFull ? { full_account: fullDigits } : {}) };
       if (needKyc) {
         body.kyc = { name: kyc.name.trim(), phone, national_id: needId ? kyc.nid : '', bank: kyc.bank, account: acct, image: needId ? kyc.image : '',
           extra_ids: extraIds, account_pick: needFields ? undefined : (pick ?? info?.accounts?.[0]?.i), adult: kyc.adult, consent: kyc.consent, accept: info.terms_version };
@@ -2021,6 +2037,7 @@ export function SellPage() {
       }
       else if (d.status === 'need_kyc') { setInfo((i) => ({ ...i, registered: false })); setReviewing(false); }
       else if (d.status === 'need_verify') { setVerifyId(d.seller_id || '-'); setReviewing(false); window.scrollTo(0, 0); }
+      else if (d.status === 'need_account') { setNeedAcct({ bank: d.bank, hint: d.hint }); setErr(d.message || ''); setReviewing(false); }
       else setErr(d.message || 'ส่งไม่สำเร็จ กรุณาลองใหม่');
     } catch { setErr('เชื่อมต่อร้านไม่ได้ กรุณาลองใหม่'); }
     setBusy(false);
@@ -2204,6 +2221,7 @@ export function SellPage() {
               {idOk && info?.open && info.registered && !showVerify && (
                 <div className={`bs-alert ${info.pending ? 'warn' : 'good'}`} style={{ marginTop: 8 }}>
                   {info.pending ? `⏳ ลงทะเบียนแล้ว · รอร้านตรวจ${needId ? 'บัตร' : 'ข้อมูล'} (ฝากขายได้ ร้านโอนเงินหลังตรวจ)` : '✓ ลงทะเบียนแล้ว'} · ร้านโอนเข้าบัญชี {info.payout ? `${info.payout.bank} ${info.payout.account} (${info.payout.first_name || '-'})` : (info.bank_hint || 'ที่ลงทะเบียนไว้')}</div>)}
+              {idOk && info?.open && info.registered && !showVerify && fullBox}
 
               {showVerify && (
             <div style={{ marginTop: 16 }}>
@@ -2391,6 +2409,7 @@ export function SellPage() {
                       })}
                       {(info?.accounts || []).length > 1 && <small style={{ color: 'var(--muted)' }}>มีหลายบัญชี เลือก 1 บัญชีที่จะให้ร้านโอนเงินให้</small>}
                       <small style={{ color: 'var(--muted)' }}>🔒 เลือกได้จากบัญชีที่เคยเติมเท่านั้น แก้ไข/เพิ่มบัญชีเองไม่ได้ (ติดต่อแอดมิน)</small>
+                      {fullBox}
                     </div>)}
                   {needId && <div style={field}><span className="bs-label">📷 รูปยืนยันตัวตน (รูปเดียว)</span>
                     <button type="button" className="bs-btn" style={{ background: 'var(--warn-bg)', color: 'var(--warn)', border: '2px solid var(--warn)' }} onClick={() => setShowExample(true)}>
@@ -2434,6 +2453,7 @@ export function SellPage() {
                 const miss = [!regOnly && !(coins > 0) && 'ใส่จำนวนเหรียญ (หรือกดปุ่ม 1M / 5M …)',
                   !regOnly && coins > 0 && !minOk && 'จำนวนเหรียญถึงขั้นต่ำ',
                   !regOnly && minOk && !walletOk && 'รับเงินเข้าทรูมันนี่ วอเล็ต ยอดต้องไม่ต่ำกว่า 100 บาท (Royal ขั้นต่ำ 2M)',
+                  !fullOk && 'เลขบัญชีรับเงินเต็ม 10–15 หลัก',
                   ...kycErrors].filter(Boolean);
                 return miss.length ? <div className="bs-alert bad" style={{ marginTop: 12 }}>⚠️ ยังขาด: {miss.join(' · ')}</div> : null;
               })()}
