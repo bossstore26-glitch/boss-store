@@ -1,7 +1,7 @@
 // หน้านโยบายความเป็นส่วนตัว (ใช้ยื่น Meta App Review) เปิดที่ /?privacy
 import React from 'react';
 
-const UPDATED = '10 November 2026';
+const UPDATED = '5 December 2026';
 
 function Section({ title, children }) {
   return (
@@ -22,7 +22,7 @@ export default function Privacy() {
 
         <Section title="1. Who we are">
           <p>BOSS STORE sells in-game coins for Royal Game and Siam through this website
-            (boss-store-nine.vercel.app) and answers customers through our Facebook Page "BOSS STORE".</p>
+            (www.bossstore.net) and answers customers through our Facebook Page "BOSS STORE".</p>
           <p className="text-slate-400">BOSS STORE ขายเหรียญเกม Royal Game และ Siam ผ่านเว็บไซต์นี้ และตอบลูกค้าผ่านเพจ Facebook "BOSS STORE"</p>
         </Section>
 

@@ -794,11 +794,11 @@ const MESSENGER_URL = 'https://m.me/100079341141775'; // แชทเพจ Face
 function ModeTabs({ active, sellOpen = true }) {
   return (
     <nav className="bs-tabs" aria-label="เลือกบริการ">
-      <a href="/" className={active === 'buy' ? 'on' : ''} aria-current={active === 'buy' ? 'page' : undefined}>🪙 เติมเหรียญ</a>
+      <a href="/" className={active === 'buy' ? 'on' : ''} aria-current={active === 'buy' ? 'page' : undefined}>🪙 {t('tabBuy')}</a>
       {sellOpen || active === 'sell' ? (
-        <a href="/?sell" className={active === 'sell' ? 'on' : ''} aria-current={active === 'sell' ? 'page' : undefined}>💰 ฝากขาย</a>
+        <a href="/?sell" className={active === 'sell' ? 'on' : ''} aria-current={active === 'sell' ? 'page' : undefined}>💰 {t('tabSell')}</a>
       ) : (
-        <span className="lock" role="link" aria-disabled="true" title="ยังไม่เปิดรับฝากขาย">🔒 ฝากขาย</span>
+        <span className="lock" role="link" aria-disabled="true" title="ยังไม่เปิดรับฝากขาย">🔒 {t('tabSell')}</span>
       )}
     </nav>
   );
@@ -1931,7 +1931,10 @@ export function SellPage() {
   const [err, setErr] = useState('');
   const [done, setDone] = useState(null);
   const [doneSt, setDoneSt] = useState(null);
+  const [activeWaitMap, setActiveWaitMap] = useState({});
+  const [showNewForm, setShowNewForm] = useState(false);
   useEffect(() => { setDoneSt(null); }, [done?.code]);
+  const hasActiveTransfer = Object.values(activeWaitMap).some(Boolean);
   const recentReqs = useMemo(() => loadSellReqs(), [done]);
   // 3 ธ.ค.: แยกคำขอ 24 ชม. (ยังไม่หมดอายุ) ออกจากประวัติเก่า
   const activeReqs = recentReqs.filter((r) => Date.now() - (r.at || 0) < 24 * 3600 * 1000);
@@ -2155,7 +2158,20 @@ export function SellPage() {
           {!done && !reviewing && activeReqs.length > 0 && (
             <div style={{ marginTop: 12 }}>
               <b style={{ font: '700 15px/1.3 Prompt,sans-serif' }}>📌 คำขอล่าสุดของคุณ</b>
-              {activeReqs.map((r) => <SellStatus key={r.code} req={r} compact hideDone payTo={r.payTo || payTo} estThb={r.estThb ?? null} />)}
+              {activeReqs.map((r) => (
+                <SellStatus
+                  key={r.code}
+                  req={r}
+                  compact
+                  hideDone
+                  payTo={r.payTo || payTo}
+                  estThb={r.estThb ?? null}
+                  onStatus={(s) => {
+                    const waiting = s?.status === 'pending' && s?.transferred === false;
+                    setActiveWaitMap((prev) => (prev[r.code] === waiting ? prev : { ...prev, [r.code]: waiting }));
+                  }}
+                />
+              ))}
             </div>)}
           {!done && !reviewing && oldReqs.length > 0 && (
             <div style={{ marginTop: 12 }}>
@@ -2214,7 +2230,13 @@ export function SellPage() {
                 <button type="button" className="bs-btn primary" disabled={busy} onClick={submit}>{busy ? 'กำลังส่ง...' : '✅ ถูกต้อง · ส่งคำขอฝากขาย'}</button>
               </div>
             </div>
-          ) : info && !info.open && !checking ? null : (
+          ) : info && !info.open && !checking ? null : hasActiveTransfer && !showNewForm ? (
+            <div style={{ marginTop: 14 }}>
+              <button type="button" className="bs-btn ghost" onClick={() => setShowNewForm(true)}>
+                ➕ ฝากขายเพิ่ม / สร้างคำขอใหม่
+              </button>
+            </div>
+          ) : (
             <>
               <div style={field}>
                 <div className="bs-label">เกม</div>
@@ -2391,12 +2413,17 @@ export function SellPage() {
                 <div style={{ display: 'grid', gridTemplateColumns: 'repeat(3,1fr)', gap: 8 }}>
                   {(info?.packages || (game === 'siam' ? [100, 500, 1000, 2000, 5000, 10000] : [1, 5, 10, 20, 50, 100])).map((m) => {
                     const c = m * 1_000_000;
+                    const rawThb = info?.rate ? (c / unit) * Number(info.rate) : null;
+                    const shownThb = rawThb != null && isWallet ? Math.floor(Math.round(rawThb * 100) / 100 / 10) * 10 : rawThb;
+                    const tooLowWallet = isWallet && shownThb != null && shownThb < 100;
                     const on = coins === c;
                     return (
-                      <button key={m} type="button" className="bs-opt" aria-checked={on} style={{ textAlign: 'center', padding: '10px 6px' }}
+                      <button key={m} type="button" className="bs-opt" aria-checked={on} disabled={tooLowWallet}
+                        style={{ textAlign: 'center', padding: '10px 6px' }}
                         onClick={() => { setCoins(c); setCustom(String(m)); goNext(); }}>
                         <b style={{ justifyContent: 'center' }}>{m.toLocaleString()}M</b>
-                        {info?.rate ? <span className="s">{fmtBaht((c / unit) * Number(info.rate))} บาท</span> : null}
+                        {tooLowWallet ? <span className="s" style={{ color: 'var(--warn)' }}>วอเล็ต ≥ 100฿</span>
+                          : shownThb != null ? <span className="s">{fmtBaht(shownThb)} บาท</span> : null}
                       </button>);
                   })}
                 </div>
@@ -2540,10 +2567,15 @@ export default function App() {
     updateRecent((prev) => ({ ...prev, [g]: (prev[g] || []).filter((x) => x !== id) }));
     setGameId((cur) => (cur === id ? '' : cur));
   };
-  // สลับเกม: ถ้าช่องว่าง หรือเป็นไอดีที่จำไว้ของเกมก่อน → เปลี่ยนเป็นไอดีล่าสุดของเกมใหม่
+  // สลับเกม: ถ้าช่องว่าง หรือเป็นไอดีที่จำไว้ของเกมก่อน → เปลี่ยนเป็นไอดีล่าสุดของเกมใหม่ + ขยับยอดให้ถึงขั้นต่ำเกมใหม่
   const switchGame = (from, to) => {
     if (from === to) return;
     setGameId((cur) => (!cur || (recentIds[from] || []).includes(cur) ? (recentIds[to] || [])[0] || '' : cur));
+    setCustomAmount((cur) => {
+      const n = Number(cur);
+      const minTo = minBaht(to);
+      return Number.isFinite(n) && n > 0 && n < minTo ? String(minTo) : cur;
+    });
   };
   const [method, setMethod] = useState('promptpay');
   const [customAmount, setCustomAmount] = useState('50');  // 18 พ.ย. ร้านสั่ง: เตรียมยอด 50 บาทไว้ให้  // 18 พ.ย.: เตรียมยอดขั้นต่ำไว้ให้ กดต่อได้เลย
@@ -2858,7 +2890,7 @@ export default function App() {
     if (chips >= 1000) return `${Math.round(chips / 1000)}K`;
     return String(chips);
   };
-  const methodSub = { promptpay: 'สแกน QR แอปธนาคาร แล้วอัปโหลดสลิป', truemoney: 'เปิดแอปจ่ายในคลิกเดียว' };
+  const methodSub = { promptpay: t('ppSub'), truemoney: t('tmnSub') };
 
   return shell(
     <>
@@ -3116,21 +3148,21 @@ export default function App() {
 
         {/* ไอดีเกม */}
         <div>
-          <label htmlFor="gameid" className="bs-label">{t('id')} {gameInfo.short}<small>ตัวเลข 4–12 หลัก</small></label>
+          <label htmlFor="gameid" className="bs-label">{t('id')} {gameInfo.short}<small>{t('digitsHint')}</small></label>
           <div style={{ position: 'relative' }}>
             <input
               id="gameid" type="text" inputMode="numeric" maxLength={12} value={gameId}
               onChange={(e) => setGameId(e.target.value.replace(/\D/g, ''))}
-              placeholder="กรอกไอดีของคุณ เช่น 1234567" className="bs-input" style={{ paddingRight: 110 }} required
+              placeholder={t('idPlaceholder')} className="bs-input" style={{ paddingRight: 110 }} required
             />
-            {idState === 'checking' && <span className="bs-check bs-muted">กำลังตรวจ…</span>}
-            {idState === 'found' && <span className="bs-check" style={{ color: 'var(--good)' }}>✓ ตรวจแล้ว</span>}
-            {idState === 'not_found' && <span className="bs-check" style={{ color: 'var(--bad)' }}>✗ ไม่พบในเกม</span>}
+            {idState === 'checking' && <span className="bs-check bs-muted">{t('idChecking')}</span>}
+            {idState === 'found' && <span className="bs-check" style={{ color: 'var(--good)' }}>{t('idFound')}</span>}
+            {idState === 'not_found' && <span className="bs-check" style={{ color: 'var(--bad)' }}>{t('idNotFound')}</span>}
             {idState === 'low_vip' && <span className="bs-check" style={{ color: 'var(--bad)' }}>✗ VIP {idCheck.vip ?? '-'}</span>}
           </div>
           {(recentIds[game] || []).length > 0 && (
             <div className="bs-recent">
-              <span className="lbl">ไอดีที่เคยเติม</span>
+              <span className="lbl">{t('recentIds')}</span>
               {(recentIds[game] || []).map((id) => (
                 <span key={id} className={'chip' + (id === gameId ? ' on' : '')}>
                   <button type="button" className="id" onClick={() => setGameId(id)}>{id}</button>
@@ -3155,13 +3187,13 @@ export default function App() {
         {/* ยอดเงิน */}
         <div>
           <div className="bs-amount">
-            <div className="top"><label htmlFor="amount">ยอดที่ต้องการเติม</label><span>พิมพ์เองได้ ({MIN_BAHT}–{MAX_BAHT.toLocaleString()}฿)</span></div>
+            <div className="top"><label htmlFor="amount">{t('amountTitle')}</label><span>{t('amountCustom')} ({MIN_BAHT}–{MAX_BAHT.toLocaleString()}฿)</span></div>
             <input
               id="amount" type="number" inputMode="numeric" value={customAmount}
-              onChange={(e) => setCustomAmount(e.target.value)} placeholder="พิมพ์จำนวนเงิน"
+              onChange={(e) => setCustomAmount(e.target.value)} placeholder={t('amountPlaceholder')}
               required min={MIN_BAHT} max={MAX_BAHT} step="1" aria-describedby="amount-coins"
             />
-            <div className="unit">บาท</div>
+            <div className="unit">{t('baht')}</div>
             {(() => {
               const p = !offline && promo && promo[game] && promo[game].bonus > 0 ? promo[game] : null;
               const getBonus = !!(p && chipsAmount && baht >= (p.min_baht || MIN_BAHT));
@@ -3169,7 +3201,7 @@ export default function App() {
               return (
                 <div className="coins" id="amount-coins">
                   <div style={{ display: 'flex', flexWrap: 'wrap', alignItems: 'center', gap: '4px 8px' }}>
-                    <span>{chipsAmount ? `${formatChips(chipsAmount, game)} เหรียญ` : `ขั้นต่ำ ${MIN_BAHT} บาท`}</span>
+                    <span>{chipsAmount ? `${formatChips(chipsAmount, game)} ${t('coins')}` : `${t('minPrefix')} ${MIN_BAHT} ${t('baht')}`}</span>
                     {getBonus && <span className="bs-promo-tag">+ แถมฟรี {formatChips(p.bonus, game)}*</span>}
                   </div>
                   {getBonus && (
@@ -3195,7 +3227,7 @@ export default function App() {
           </div>
           <button type="button" onClick={() => setShowPackages((v) => !v)} className="bs-link muted"
                   style={{ marginTop: 10, display: 'flex', alignItems: 'center', gap: 4 }} aria-expanded={showPackages}>
-            ดูแพ็กเกจราคา {gameInfo.short} ทั้งหมด ({PACKAGES.length} แพ็กเกจ)
+            {t('viewAllPkgs')} {gameInfo.short} {t('allSuffix')} ({PACKAGES.length} {t('packsUnit')})
             <ChevronDown className={`w-4 h-4 transition-transform ${showPackages ? 'rotate-180' : ''}`} />
           </button>
           {showPackages && (
@@ -3211,7 +3243,7 @@ export default function App() {
         </div>
 
         {/* ช่องทางชำระเงิน */}
-        <div className="bs-methods" role="radiogroup" aria-label="ช่องทางชำระเงิน">
+        <div className="bs-methods" role="radiogroup" aria-label={t('method')}>
           {METHODS.map((m) => {
             const open = openMethods[m.key];
             const on = method === m.key && open;
@@ -3220,12 +3252,12 @@ export default function App() {
                       onClick={() => setMethod(m.key)} className={`bs-method ${m.key === 'promptpay' ? 'pp' : ''}`}>
                 <span className="bs-radio" aria-hidden="true" />
                 <span>
-                  <b>{m.key === 'promptpay' ? 'พร้อมเพย์' : 'TrueMoney'}</b>
+                  <b>{m.key === 'promptpay' ? t('pp') : t('tmn')}</b>
                   <span className="s" style={!open ? { color: 'var(--warn)' } : undefined}>
-                    {open ? methodSub[m.key] : 'ปิดปรับปรุงชั่วคราว'}
+                    {open ? methodSub[m.key] : t('methodPaused')}
                   </span>
                 </span>
-                {m.key === 'promptpay' && open && <span className="bs-badge">เร็วสุด</span>}
+                {m.key === 'promptpay' && open && <span className="bs-badge">{t('fastest')}</span>}
               </button>
             );
           })}
@@ -3244,17 +3276,17 @@ export default function App() {
         <button type="submit" disabled={loading || offline || !gameOpen || !methodOpen}
                 className={`bs-btn primary ${method === 'promptpay' ? 'pp' : ''}`}>
           {loading
-            ? (method === 'truemoney' ? 'กำลังสร้างลิงก์...' : 'กำลังสร้าง QR...')
+            ? (method === 'truemoney' ? t('creatingLink') : t('creatingQr'))
             : method === 'truemoney'
-              ? `จ่ายผ่าน TrueMoney${chipsAmount ? ` (${baht.toLocaleString()} บาท)` : ''}`
-              : `สร้าง QR พร้อมเพย์${chipsAmount ? ` (${baht.toLocaleString()} บาท)` : ''}`}
+              ? `${t('payTmnBtn')}${chipsAmount ? ` (${baht.toLocaleString()} ${t('baht')})` : ''}`
+              : `${t('createQrBtn')}${chipsAmount ? ` (${baht.toLocaleString()} ${t('baht')})` : ''}`}
         </button>
       </form>
 
       <div className="bs-trust">
-        <span>ตรวจไอดีก่อนส่ง</span>
-        <span>{method === 'truemoney' ? 'ตรวจยอดกับ TrueMoney' : 'สลิปปลอมไม่ผ่าน'}</span>
-        <span>ทักเพจได้ 24 ชม.</span>
+        <span>{t('trustCheckId')}</span>
+        <span>{method === 'truemoney' ? t('trustTmnVerify') : t('trustNoFake')}</span>
+        <span>{t('trustChat24')}</span>
       </div>
     </>,
   );

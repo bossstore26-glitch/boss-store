@@ -261,3 +261,30 @@ Object.assign(DICT.lo, { memoExample: 'ຕົວຢ່າງຊ່ອງ “ບ�
 Object.assign(DICT.th, { memoTitle: 'ตัวอย่างหน้ายืนยันโอนในแอปธนาคาร', memoScroll: 'เลื่อนลงล่างสุด', memoField: 'บันทึกช่วยจำ (Memo)', memoSample: 'เติม Royal ไอดี ... เพจ BOSS STORE', memoHere: 'วางตรงนี้!' });
 Object.assign(DICT.en, { memoTitle: 'Example: confirm screen in your banking app', memoScroll: 'scroll to the bottom', memoField: 'Note / Memo', memoSample: 'เติม Royal ID ... BOSS STORE page', memoHere: 'paste here!' });
 Object.assign(DICT.lo, { memoTitle: 'ຕົວຢ່າງໜ້າຢືນຢັນໂອນໃນແອັບທະນາຄານ', memoScroll: 'ເລື່ອນລົງລຸ່ມສຸດ', memoField: 'ບັນທຶກຊ່ວຍຈຳ (Memo)', memoSample: 'ເຕີມ Royal ID ... ເພຈ BOSS STORE', memoHere: 'ວາງບ່ອນນີ້!' });
+Object.assign(DICT.th, {
+  tabBuy: 'เติมเหรียญ', tabSell: 'ฝากขาย', digitsHint: 'ตัวเลข 4–12 หลัก', idPlaceholder: 'กรอกไอดีของคุณ เช่น 1234567',
+  idChecking: 'กำลังตรวจ…', idFound: '✓ ตรวจแล้ว', idNotFound: '✗ ไม่พบในเกม',
+  amountTitle: 'ยอดที่ต้องการเติม', amountCustom: 'พิมพ์เองได้', amountPlaceholder: 'พิมพ์จำนวนเงิน', minPrefix: 'ขั้นต่ำ',
+  viewAllPkgs: 'ดูแพ็กเกจราคา', allSuffix: 'ทั้งหมด', packsUnit: 'แพ็กเกจ',
+  fastest: 'เร็วสุด', createQrBtn: 'สร้าง QR พร้อมเพย์', payTmnBtn: 'จ่ายผ่าน TrueMoney',
+  creatingQr: 'กำลังสร้าง QR...', creatingLink: 'กำลังสร้างลิงก์...', methodPaused: 'ปิดปรับปรุงชั่วคราว',
+  trustCheckId: 'ตรวจไอดีก่อนส่ง', trustNoFake: 'สลิปปลอมไม่ผ่าน', trustTmnVerify: 'ตรวจยอดกับ TrueMoney', trustChat24: 'ทักเพจได้ 24 ชม.',
+});
+Object.assign(DICT.en, {
+  tabBuy: 'Top Up', tabSell: 'Sell Coins', digitsHint: '4–12 digits', idPlaceholder: 'Enter your ID e.g. 1234567',
+  idChecking: 'Checking…', idFound: '✓ Verified', idNotFound: '✗ Not found',
+  amountTitle: 'Top-up amount', amountCustom: 'Custom', amountPlaceholder: 'Enter amount', minPrefix: 'Minimum',
+  viewAllPkgs: 'View all', allSuffix: 'packages', packsUnit: 'packs',
+  fastest: 'Fastest', createQrBtn: 'Create PromptPay QR', payTmnBtn: 'Pay with TrueMoney',
+  creatingQr: 'Creating QR...', creatingLink: 'Creating link...', methodPaused: 'Temporarily paused',
+  trustCheckId: 'ID verified before send', trustNoFake: 'Fake slips rejected', trustTmnVerify: 'Verified with TrueMoney', trustChat24: '24/7 support chat',
+});
+Object.assign(DICT.lo, {
+  tabBuy: 'ເຕີມຫຼຽນ', tabSell: 'ຝາກຂາຍ', digitsHint: 'ຕົວເລກ 4–12 ຫຼັກ', idPlaceholder: 'ໃສ່ໄອດີຂອງທ່ານ ເຊັ່ນ 1234567',
+  idChecking: 'ກຳລັງກວດ…', idFound: '✓ ກວດແລ້ວ', idNotFound: '✗ ບໍ່ພົບໃນເກມ',
+  amountTitle: 'ຍອດທີ່ຕ້ອງການເຕີມ', amountCustom: 'ພິມເອງໄດ້', amountPlaceholder: 'ພິມຈຳນວນເງິນ', minPrefix: 'ຂັ້ນຕ່ຳ',
+  viewAllPkgs: 'ເບິ່ງແພັກເກຈລາຄາ', allSuffix: 'ທັງໝົດ', packsUnit: 'ແພັກເກຈ',
+  fastest: 'ໄວສຸດ', createQrBtn: 'ສ້າງ QR PromptPay', payTmnBtn: 'ຈ່າຍຜ່ານ TrueMoney',
+  creatingQr: 'ກຳລັງສ້າງ QR...', creatingLink: 'ກຳລັງສ້າງລິ້ງ...', methodPaused: 'ປິດປັບປຸງຊົ່ວຄາວ',
+  trustCheckId: 'ກວດໄອດີກ່ອນສົ່ງ', trustNoFake: 'ສະລິບປອມບໍ່ຜ່ານ', trustTmnVerify: 'ກວດຍອດກັບ TrueMoney', trustChat24: 'ທັກເພຈໄດ້ 24 ຊມ',
+});
