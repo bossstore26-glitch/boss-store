@@ -11,7 +11,7 @@ const POLL_MS = 3000;
 // → ถามถี่แค่ช่วงแรก แล้วค่อยห่างขึ้น · แท็บที่ลูกค้าไม่ได้ดูอยู่ถามห่าง · กลับมาดูแท็บแล้วถามทันที
 function statusPollDelay(startedAt) {
   const age = Date.now() - startedAt;
-  const base = age < 3 * 60000 ? 8000 : age < 30 * 60000 ? 15000 : 60000;
+  const base = age < 3 * 60000 ? 3000 : age < 30 * 60000 ? 10000 : 60000;
   return typeof document !== 'undefined' && document.hidden ? Math.max(base, 60000) : base;
 }
 
@@ -295,7 +295,7 @@ function QrPreview({ src, onClose }) {
       aria-label="บันทึกรูป QR"
       onClick={onClose}
     >
-      <img src={src} alt="QR พร้อมเพย์ BOSS STORE" className="w-72 h-72 bg-white rounded-2xl p-2" onClick={(e) => e.stopPropagation()} />
+      <img src={src} alt="QR พร้อมเพย์ BOSS STORE" className="w-72 h-auto max-h-[75vh] object-contain bg-white rounded-2xl p-2" onClick={(e) => e.stopPropagation()} />
       <p className="mt-4 text-white text-center font-bold">กดค้างที่รูป แล้วเลือก "บันทึกรูปภาพ"</p>
       <p className="mt-1 text-gray-300 text-xs text-center leading-relaxed">
         ถ้ากดค้างแล้วไม่มีเมนู ให้แคปหน้าจอแทน
@@ -576,11 +576,11 @@ const STYLE_CSS = `
 @import url('https://fonts.googleapis.com/css2?family=Prompt:wght@500;600;700;800&family=IBM+Plex+Sans+Thai:wght@400;500;600&display=swap');
 :root{--bg:#ece7dd;--card:#fbf9f4;--card2:#f4f0e8;--line:#e3ddd1;--ink:#1c1813;--muted:#776e62;--soft:#a39a8d;
   --accent:#c94a2c;--accent-ink:#fff;--accent-hover:#b43f24;--good:#1f8a5b;--good-bg:#e8f4ec;--warn:#9a5b06;--warn-bg:#fbf1dc;
-  --bad:#b4321f;--bad-bg:#fbebe6;--bad-line:#f0c7bb;--gold:#c48a1a;--dark:#1f1b16;--dark-ink:#f6f1e8;--chip:#efe9df;--chip-ink:#1c1813;
+  --bad:#b4321f;--red:#dc2626;--bad-bg:#fbebe6;--bad-line:#f0c7bb;--gold:#c48a1a;--dark:#1f1b16;--dark-ink:#f6f1e8;--chip:#efe9df;--chip-ink:#1c1813;
   --royal:#f0821f;--siam:#8b5cf6;--tmn:#e8771e;--shadow:0 1px 0 rgba(28,24,19,.04),0 10px 30px rgba(28,24,19,.08)}
 html.theme-dark{--bg:#12100d;--card:#1c1915;--card2:#25211c;--line:#332e27;--ink:#f3eee6;--muted:#aaa194;--soft:#7f776b;
   --accent:#e0603e;--accent-hover:#ec7351;--good:#4cc68a;--good-bg:#173226;--warn:#f0b65a;--warn-bg:#33270f;
-  --bad:#f08a72;--bad-bg:#3a1c15;--bad-line:#5c2d22;--gold:#e7b14a;--dark:#0d0b09;--dark-ink:#f6f1e8;--chip:#2c2722;--chip-ink:#f3eee6;
+  --bad:#f08a72;--red:#f87171;--bad-bg:#3a1c15;--bad-line:#5c2d22;--gold:#e7b14a;--dark:#0d0b09;--dark-ink:#f6f1e8;--chip:#2c2722;--chip-ink:#f3eee6;
   --shadow:0 10px 30px rgba(0,0,0,.35)}
 html,body{background:var(--bg)!important}
 .bs-page{min-height:100vh;background:var(--bg);color:var(--ink);display:flex;flex-direction:column;align-items:center;
@@ -829,7 +829,8 @@ function VerifyBox({ pending, verify, onState }) {
   const verifyStep2Ref = useRef(null);
   const fileRef = useRef(null);
   const [busy, setBusy] = useState(false);
-  const canUpload = !busy && (verify.state === 'open' || verify.state === 'bad') && verify.triesLeft > 0;
+  const locked = verify.state === 'locked' || !(verify.triesLeft > 0);
+  const canUpload = !busy && !locked && (verify.state === 'open' || verify.state === 'bad');
   useEffect(() => {
     if (canvasRef.current && verify.qrData) {
       drawQr(canvasRef.current, verify.qrData, qrLabel(pending.game, pending.gameId)).catch(console.error);
@@ -846,7 +847,9 @@ function VerifyBox({ pending, verify, onState }) {
         body: JSON.stringify({ code: pending.id, image, verify: true, bank: pending.bank || '', lang: currentLang() }),
       });
       const d = await r.json();
-      onState({ ...verify, state: d.status === 'ok' ? 'ok' : 'bad', message: d.message || '' });
+      const nextTries = typeof d.triesLeft === 'number' ? d.triesLeft : verify.triesLeft;
+      const nextState = d.status === 'ok' ? 'ok' : (d.status === 'locked' || nextTries <= 0) ? 'locked' : 'bad';
+      onState({ ...verify, state: nextState, triesLeft: nextTries, message: d.message || '' });
     } catch {
       onState({ ...verify, state: 'bad', message: 'เชื่อมต่อร้านไม่ได้ชั่วคราว ลองอัปใหม่อีกครั้ง' });
     }
@@ -860,6 +863,7 @@ function VerifyBox({ pending, verify, onState }) {
       </div>
     );
   }
+  const lockedText = `🔒 อัปสลิปไม่ผ่านครบจำนวนครั้งแล้ว\nกรุณาโอน ${Number(verify.amount).toFixed(2)} บาท พร้อมวางบันทึกช่วยจำ แล้วส่งรูปสลิปให้แอดมินทาง LINE / Messenger ด้านบนแทนครับ`;
   return (
     <div className="bs-verify">
       <b>ร้านขอสลิปยืนยันตัวตนเพิ่ม</b>
@@ -878,13 +882,20 @@ function VerifyBox({ pending, verify, onState }) {
         onClick={() => fileRef.current?.click()}>
         {busy || verify.state === 'checking'
           ? (<><Loader2 className="w-5 h-5 bs-spin" /> กำลังตรวจสลิป...</>)
-          : `อัปโหลดสลิป ${Number(verify.amount).toFixed(2)} บาท`}
+          : locked
+            ? '🔒 อัปครบจำนวนครั้งแล้ว — ส่งสลิปในแชตแทน'
+            : `อัปโหลดสลิป ${Number(verify.amount).toFixed(2)} บาท`}
       </button>
-      {verify.state === 'bad' && verify.message && (
-        <div className="bs-alert bad" style={{ marginTop: 10, textAlign: 'center' }}>
-          {verify.message}{verify.triesLeft > 0 ? ` (อัปได้อีก ${verify.triesLeft} ครั้ง)` : ''}
+      {locked ? (
+        <div className="bs-alert bad" style={{ marginTop: 10, whiteSpace: 'pre-line', textAlign: 'left', lineHeight: 1.55 }}>
+          {verify.message && verify.message.includes('ครบ') ? verify.message : lockedText}
         </div>
-      )}
+      ) : verify.state === 'bad' && verify.message ? (
+        <div className="bs-alert bad" style={{ marginTop: 10, whiteSpace: 'pre-line', textAlign: 'left', lineHeight: 1.55 }}>
+          {verify.message}
+          {verify.triesLeft > 0 ? `\n(อัปสลิปใบใหม่ได้อีก ${verify.triesLeft} ครั้ง)` : ''}
+        </div>
+      ) : null}
     </div>
   );
 }
@@ -903,7 +914,7 @@ function MemoExample({ amount = 20, selectedGame = 'royal', playerId = '4873176'
 
   return (
     <div className="my-2 flex w-full flex-col items-center select-none">
-      <div className="mb-2 text-[12.5px] font-bold text-zinc-300">📱 ตัวอย่างหน้าจอตอนโอนในแอปธนาคาร</div>
+      <div className="mb-2 text-[12.5px] font-bold" style={{ color: 'var(--muted)' }}>📱 ตัวอย่างหน้าจอตอนโอนในแอปธนาคาร</div>
       <div className={`relative ${fit ? 'w-full max-w-[285px]' : 'w-[285px]'} shrink-0 rounded-[36px] border-[4px] border-zinc-500 bg-zinc-900 p-2 shadow-2xl`}>
         {/* 20 พ.ย. ร้านสั่ง: จอในมือถือเป็นโหมดสว่างแบบแอปธนาคารจริง (โหมดมืดกลืนกับเว็บ ลูกค้าดูไม่ออก) */}
         <div className="relative overflow-hidden rounded-[28px] bg-[#FFFFFF] pb-3">
@@ -1496,15 +1507,24 @@ function TrueMoneyCard({ pending, onDone, onCancel }) {
       </div>
 
       <div className="bs-row" style={{ marginTop: 14, borderTop: '1px solid var(--line)', paddingTop: 12 }}>
-        {paid ? (
+        {paid || review ? (
           <>
             <span>ติดปัญหาเรื่องเหรียญ แจ้งเพจพร้อมรหัสด้านบน</span>
-            <button type="button" onClick={onDone} className="bs-link muted" style={{ whiteSpace: 'nowrap', flex: 'none' }}>🏠 {t('goHome')}</button>
           </>
         ) : (
           <>
             <span>โอนแล้วไม่ขึ้นใน 3 นาที ทักเพจพร้อมรหัสด้านบน</span>
-            <button onClick={() => { savePending(null); onCancel(); }} className="bs-link muted">ยกเลิก</button>
+            <button
+              type="button"
+              onClick={() => {
+                if (!window.confirm('ถ้าโอนเงินในแอปทรูมันนี่ไปแล้ว ห้ามยกเลิก ให้รอสักครู่หรือทักเพจพร้อมรหัสด้านบน\n\nยังไม่ได้โอน และต้องการยกเลิกรายการนี้?')) return;
+                savePending(null);
+                onCancel();
+              }}
+              className="bs-link muted"
+            >
+              ยกเลิก
+            </button>
           </>
         )}
       </div>
@@ -1862,8 +1882,11 @@ function SellStatus({ req, compact = false, hideDone = false, payTo = '', estThb
 }
 
 export function SellPage() {
-  const [theme] = useState(() => { try { return localStorage.getItem('bossstore_theme2') === 'light' ? 'light' : 'dark'; } catch { return 'dark'; } });
-  useEffect(() => { document.documentElement.classList.toggle('theme-dark', theme === 'dark'); }, [theme]);
+  const [theme, setTheme] = useState(() => { try { return localStorage.getItem('bossstore_theme2') === 'light' ? 'light' : 'dark'; } catch { return 'dark'; } });
+  useEffect(() => {
+    document.documentElement.classList.toggle('theme-dark', theme === 'dark');
+    try { localStorage.setItem('bossstore_theme2', theme); } catch { /* ข้ามได้ */ }
+  }, [theme]);
   const [game, setGame] = useState('royal');
   // 1 ธ.ค. ร้านสั่ง: ไอดีที่เคยใช้ขึ้นเป็นปุ่มเหมือนหน้าซื้อ (ใช้ประวัติเดียวกับหน้าเติมเหรียญ)
   const [recentIds, setRecentIds] = useState(loadRecent);
@@ -2080,7 +2103,11 @@ export function SellPage() {
       <style>{STYLE_CSS}</style>
       <div className="bs-wrap">
         <div className="bs-head"><div className="bs-logo"><i>B</i>BOSS STORE</div>
-          <a href="/" className="bs-pill" style={{ textDecoration: 'none' }}>← กลับหน้าเติมเหรียญ</a></div>
+          <div className="bs-toolrow">
+            <a href="/" className="bs-pill" style={{ textDecoration: 'none' }}>← กลับหน้าเติมเหรียญ</a>
+            <ThemeToggle theme={theme} onToggle={() => setTheme((t) => (t === 'light' ? 'dark' : 'light'))} />
+          </div>
+        </div>
         <div className="bs-card">
           <ModeTabs active="sell" />
           <h1 className="bs-h2">💰 ฝากขายเหรียญกับร้าน</h1>
@@ -2455,7 +2482,7 @@ export function SellPage() {
               {info?.open && idOk && !busy && !checking && !ready && !idNotFound && !noBuy && (() => {
                 const miss = [!regOnly && !(coins > 0) && 'ใส่จำนวนเหรียญ (หรือกดปุ่ม 1M / 5M …)',
                   !regOnly && coins > 0 && !minOk && 'จำนวนเหรียญถึงขั้นต่ำ',
-                  !regOnly && minOk && !walletOk && 'รับเงินเข้าทรูมันนี่ วอเล็ต ยอดต้องไม่ต่ำกว่า 100 บาท (Royal ขั้นต่ำ 2M)',
+                  !regOnly && minOk && !walletOk && `รับเงินเข้าทรูมันนี่ วอเล็ต ยอดต้องไม่ต่ำกว่า 100 บาท${game === 'royal' ? ' (Royal ขั้นต่ำ 2M)' : ''}`,
                   !fullOk && 'เลขบัญชีรับเงินเต็ม 10–15 หลัก',
                   ...kycErrors].filter(Boolean);
                 return miss.length ? <div className="bs-alert bad" style={{ marginTop: 12 }}>⚠️ ยังขาด: {miss.join(' · ')}</div> : null;
