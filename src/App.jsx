@@ -1769,17 +1769,17 @@ function SellStatus({ req, compact = false, hideDone = false, payTo = '', estThb
         </div>
         {!askConfirm ? (
           <button type="button" className="bs-btn" disabled={sending} onClick={() => { setAskCancel(false); setAskConfirm(true); }}
-            style={{ marginTop: 10, background: 'linear-gradient(135deg, #0f9d58, #0b7a43)', color: '#fff', fontSize: 'clamp(13px, 3.9vw, 17px)', whiteSpace: 'nowrap', paddingLeft: 10, paddingRight: 10, boxShadow: 'inset 0 1px 0 rgba(255,255,255,.18), 0 8px 20px rgba(15,157,88,.32)' }}>
+            style={{ marginTop: 10, background: 'linear-gradient(135deg, #10b981, #059669)', color: '#fff', fontSize: 'clamp(13px, 3.9vw, 17px)', whiteSpace: 'nowrap', paddingLeft: 10, paddingRight: 10, boxShadow: 'inset 0 1px 0 rgba(255,255,255,.22), 0 8px 22px rgba(16,185,129,.35)' }}>
             ✅ ส่งเหรียญเรียบร้อยแล้ว กดยืนยัน</button>
         ) : (
-          <div style={{ marginTop: 10, padding: '12px', borderRadius: 12, border: '2px solid #0f9d58', background: 'var(--card)' }}>
+          <div style={{ marginTop: 10, padding: '12px', borderRadius: 12, border: '2px solid #10b981', background: 'var(--card)' }}>
             <div style={{ font: '700 14px/1.45 Prompt,sans-serif', color: 'var(--ink)' }}>
               ยืนยันว่าเข้าเกมโอน <b style={{ color: 'var(--gold)' }}>{coinsText}</b> เข้าไอดี <b>{st.receive_id || 'ร้าน'}</b> เรียบร้อยแล้ว?
             </div>
             <small style={{ display: 'block', marginTop: 3, color: 'var(--muted)' }}>ถ้ายังไม่ได้โอนในเกม ให้กด "ยังไม่ได้โอน" แล้วไปโอนก่อนนะครับ</small>
             <div style={{ display: 'grid', gridTemplateColumns: '1fr 1.3fr', gap: 8, marginTop: 10 }}>
               <button type="button" className="bs-btn ghost" disabled={sending} style={{ padding: '10px 8px', fontSize: 14 }} onClick={() => setAskConfirm(false)}>ยังไม่ได้โอน</button>
-              <button type="button" className="bs-btn" disabled={sending} style={{ padding: '10px 8px', fontSize: 14, background: 'linear-gradient(135deg, #0f9d58, #0b7a43)', color: '#fff', boxShadow: 'inset 0 1px 0 rgba(255,255,255,.18), 0 6px 14px rgba(15,157,88,.28)' }} onClick={markTransferred}>
+              <button type="button" className="bs-btn" disabled={sending} style={{ padding: '10px 8px', fontSize: 14, background: 'linear-gradient(135deg, #10b981, #059669)', color: '#fff', boxShadow: 'inset 0 1px 0 rgba(255,255,255,.22), 0 6px 16px rgba(16,185,129,.32)' }} onClick={markTransferred}>
                 {sending ? 'กำลังแจ้งร้าน...' : '✅ โอนแล้ว ยืนยัน'}</button>
             </div>
           </div>
