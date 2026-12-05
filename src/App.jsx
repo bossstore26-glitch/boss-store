@@ -2230,9 +2230,12 @@ export function SellPage() {
                 const sid = verifyId && verifyId !== '-' ? verifyId : info?.seller_id;
                 const msg = `ยืนยันฝากขายครั้งแรก ไอดี ${gameId}${sid ? ` รหัส ${sid}` : ''}`;
                 return (
-                  <div className="bs-alert warn">
+                  <div className="bs-alert warn" style={{ border: '2px solid var(--warn)' }}>
                     <b style={{ font: '800 17px/1.4 Prompt,sans-serif' }}>📩 ฝากขายครั้งแรก · ยืนยันกับแอดมินก่อน</b>
-                    <div style={{ marginTop: 6 }}>1. คัดลอกข้อความนี้</div>
+                    <div style={{ marginTop: 8, padding: '9px 11px', borderRadius: 10, border: '1px solid var(--bad-line)', background: 'var(--bad-bg)', color: 'var(--bad)', font: '700 13px/1.45 Prompt,sans-serif' }}>
+                      ⚠️ ต้องทักแชทส่งข้อความด้านล่างให้แอดมินก่อน<br />แอดมินถึงจะกดอนุมัติให้ครับ (ทำครั้งเดียว)
+                    </div>
+                    <div style={{ marginTop: 10, fontWeight: 700 }}>1. คัดลอกข้อความนี้</div>
                     <div style={{ display: 'flex', gap: 8, alignItems: 'center', marginTop: 6, padding: '10px 12px', borderRadius: 10,
                       background: 'rgba(0,0,0,.25)', border: '1px dashed currentColor' }}>
                       <b style={{ flex: 1, wordBreak: 'break-word', color: 'var(--text, #fff)' }}>{msg}</b>
@@ -2240,7 +2243,7 @@ export function SellPage() {
                         onClick={async (e) => { const b = e.currentTarget; await copyToClipboard(msg); b.textContent = '✓ คัดลอกแล้ว'; setTimeout(() => { b.textContent = '📋 คัดลอก'; }, 2000); }}>
                         📋 คัดลอก</button>
                     </div>
-                    <div style={{ marginTop: 8 }}>2. กดปุ่มด้านล่าง ส่งข้อความให้แอดมิน</div>
+                    <div style={{ marginTop: 10, fontWeight: 700 }}>2. กดปุ่มด้านล่าง ส่งข้อความให้แอดมิน</div>
                     {info?.payout && <div style={{ marginTop: 8 }}>🏦 ร้านจะโอนเข้า <b>{info.payout.bank} {info.payout.account}</b> · {info.payout.first_name || '-'}</div>}
                     <div style={{ marginTop: 8 }}><b style={{ color: 'var(--bad)' }}>⛔ ยังไม่ต้องโอนเหรียญ จนกว่าแอดมินยืนยัน</b></div>
                     <div style={{ marginTop: 4, opacity: .85 }}>ยืนยันครั้งเดียว ครั้งต่อไปฝากขายได้ทันที</div>
@@ -2252,10 +2255,10 @@ export function SellPage() {
                   Messenger<span className="bs-badge" style={{ marginLeft: 6, background: '#fff', whiteSpace: 'nowrap', flex: 'none', padding: '4px 7px' }}>เร็วสุด</span>
                 </a>
               </div>
-              {/* 3 ธ.ค. ร้านสั่ง: หน้าเช็กสถานะอัตโนมัติทุก 5 วิ พร้อมไอคอนหมุน + ลิงก์กดเช็กเองสำรอง */}
-              <div className="bs-alert good" style={{ marginTop: 10, display: 'flex', alignItems: 'center', justifyContent: 'center', gap: 8, textAlign: 'center', padding: '10px 12px', fontSize: 13 }}>
+              {/* 5 ธ.ค. ร้านสั่ง: ไม่ใช้สีเขียว (กันลูกค้าเข้าใจว่าส่งเรื่องแล้วแค่นั่งรอ) · ย้ำว่าต้องทักแชตด้านบนก่อน */}
+              <div className="bs-alert" style={{ marginTop: 10, display: 'flex', alignItems: 'center', justifyContent: 'center', gap: 8, textAlign: 'center', padding: '10px 12px', fontSize: 13, background: 'rgba(255,255,255,.04)', borderColor: 'var(--line)', color: 'var(--muted)' }}>
                 <Loader2 className="w-4 h-4 bs-spin shrink-0" />
-                <span>กำลังรอแอดมินยืนยัน · อนุมัติแล้วหน้านี้เด้งผ่านเองอัตโนมัติ</span>
+                <span><b style={{ color: 'var(--ink)' }}>รอคุณทักแชตด้านบนก่อน</b> · แอดมินอนุมัติแล้วหน้านี้เด้งผ่านเองอัตโนมัติ</span>
               </div>
               <div style={{ marginTop: 8, textAlign: 'center' }}>
                 <button type="button" className="bs-link muted" style={{ fontSize: 12.5 }} onClick={() => setRecheck((n) => n + 1)}>
