@@ -59,6 +59,7 @@ export default async function handler(req, res) {
   const bank = String(req.body?.bank ?? '').replace(/\D/g, '');
   // 18 พ.ย.: รหัสธนาคารที่ลูกค้าเลือก (3 หลักแบบ Slip2Go) · ว่าง = "อื่นๆ"/หน้าเก่าที่ยังไม่รีเฟรช
   const bankCode = /^\d{3}$/.test(String(req.body?.bankCode ?? '')) ? String(req.body.bankCode) : '';
+  const lang = String(req.body?.lang ?? 'th').slice(0, 2);
 
   if (!GAMES[game]) {
     return res.status(400).json({ error: 'ไม่รู้จักเกมนี้' });
@@ -71,7 +72,7 @@ export default async function handler(req, res) {
     return res.status(400).json({ error: `กรุณาระบุจำนวนเงินเป็นจำนวนเต็ม ${min}–${MAX_BAHT.toLocaleString()} บาท` });
   }
   if (!/^\d{10,15}$/.test(bank)) {
-    return res.status(400).json({ error: 'กรุณากรอกเลขบัญชี/พร้อมเพย์ 10–15 หลัก' });
+    return res.status(400).json({ error: 'กรุณากรอกเลขบัญชีธนาคาร 10–15 หลัก (ห้ามใส่เบอร์มือถือ)' });
   }
   const closed = await checkOpen(game, GAMES[game].name, 'promptpay');
   if (closed) return res.status(closed.status).json(closed.body);
@@ -88,7 +89,7 @@ export default async function handler(req, res) {
     const r = await fetch(`${String(bot || '').replace(/\/$/, '')}/shop/pp/new`, {
       method: 'POST',
       headers: { 'Content-Type': 'application/json', 'ngrok-skip-browser-warning': '1' },
-      body: JSON.stringify({ code, game, gameId, amount, bank, bankCode }),
+      body: JSON.stringify({ code, game, gameId, amount, bank, bankCode, lang }),
       signal: AbortSignal.timeout(8000),
     });
     const d = await r.json();

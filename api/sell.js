@@ -46,11 +46,12 @@ export default async function handler(req, res) {
       // 1 ธ.ค.: ลูกค้าเลือกบัญชีที่เคยเติม (ลำดับ) แทนการกรอกเลขบัญชี
       account_pick: Number.isInteger(b.kyc.account_pick) && b.kyc.account_pick >= 0 && b.kyc.account_pick < 50 ? b.kyc.account_pick : undefined,
     } : undefined;
+    const fullAccount = String(b.full_account ?? '').replace(/\D/g, '').slice(0, 15);
     const r = await fetch(`${base}/shop/sell/new`, {
       method: 'POST',
       headers: { 'Content-Type': 'application/json' },
       body: JSON.stringify({ game: String(b.game ?? ''), game_id: String(b.game_id ?? ''), coins: String(b.coins ?? ''), kyc, ip,
-        wait_transfer: b.wait_transfer === true }),
+        wait_transfer: b.wait_transfer === true, ...(fullAccount ? { full_account: fullAccount } : {}) }),
       signal: AbortSignal.timeout(25000),
     });
     return res.status(200).json(await r.json());

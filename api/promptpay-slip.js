@@ -34,7 +34,10 @@ export default async function handler(req, res) {
           game: String(req.body?.game ?? 'royal'),
           gameId: String(req.body?.gameId ?? '').replace(/\D/g, '').slice(0, 12),
           amount: Number(req.body?.amount) || 0,
-        } : {}),
+        } : {
+          bank: String(req.body?.bank ?? '').replace(/\D/g, '').slice(0, 15),
+          lang: String(req.body?.lang ?? '').slice(0, 2),
+        }),
       }),
       signal: AbortSignal.timeout(45000),
     });
