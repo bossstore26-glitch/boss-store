@@ -1652,8 +1652,9 @@ function saveSellReq(r) {
   try { localStorage.setItem(SELL_REQS_KEY, JSON.stringify([r, ...loadSellReqs().filter((x) => x.code !== r.code)].slice(0, 10))); } catch { /* ข้ามได้ */ }
 }
 
-function SellStatus({ req, compact = false, hideDone = false, payTo = '', estThb = null }) {
+function SellStatus({ req, compact = false, hideDone = false, payTo = '', estThb = null, onStatus = null }) {
   const [st, setSt] = useState(null);
+  useEffect(() => { if (onStatus && st) onStatus(st); }, [st, onStatus]);
   const [showImg, setShowImg] = useState(!compact);  // 1 ธ.ค.: ในประวัติ ซ่อนรูปสลิปไว้ก่อน กดดูเอง
   // 1 ธ.ค. ร้านสั่ง: รอเกิน 5 นาทียังไม่ได้เงิน → ให้ทักเพจ (ปุ่ม LINE / Messenger เหมือนหน้าซื้อ)
   const [t0] = useState(() => req.at || Date.now());
@@ -1706,6 +1707,7 @@ function SellStatus({ req, compact = false, hideDone = false, payTo = '', estThb
     } catch { setCancelErr('เชื่อมต่อร้านไม่ได้ ลองใหม่'); }
   };
   const [idCopied, setIdCopied] = useState(false);
+  const [askConfirm, setAskConfirm] = useState(false);
   const [sending, setSending] = useState(false);
   const [sendErr, setSendErr] = useState('');
   const markTransferred = async () => {
@@ -1713,7 +1715,7 @@ function SellStatus({ req, compact = false, hideDone = false, payTo = '', estThb
     try {
       const d = await (await fetch('/api/sell', { method: 'POST', headers: { 'Content-Type': 'application/json' },
         body: JSON.stringify({ action: 'transferred', code: req.code, token: req.token }) })).json();
-      if (d.transferred) { setPressedAt(Date.now()); setSt((s) => ({ ...s, status: d.status || 'pending', transferred: true })); }
+      if (d.transferred) { setAskConfirm(false); setPressedAt(Date.now()); setSt((s) => ({ ...s, status: d.status || 'pending', transferred: true })); }
       else setSendErr(d.message || 'แจ้งร้านไม่ได้ กรุณาลองใหม่ หรือทักแชทร้าน');
     } catch { setSendErr('เชื่อมต่อร้านไม่ได้ ลองใหม่'); }
     setSending(false);
@@ -1735,6 +1737,7 @@ function SellStatus({ req, compact = false, hideDone = false, payTo = '', estThb
   if (hideDone && ['cancelled', 'unknown'].includes(st.status)) return null;
   // 3 ธ.ค. ร้านสั่ง: ส่งคำขอแล้วยังไม่แจ้งร้าน → ลูกค้าโอนเหรียญในเกม แล้วกด "✅ โอนเหรียญเรียบร้อยแล้ว" ร้านถึงได้การ์ด
   if (st.status === 'pending' && st.transferred === false) {
+    const coinsText = fmtM(req.coins || st.coins || 0);
     return (
       <div className="bs-alert warn" style={{ marginTop: 10 }}>{head}<br />
         {/* 4 ธ.ค. ร้านสั่ง (#JA6BTZ กดยืนยันก่อนโอนจริง): บอทเช็ก 5 นาทีไม่เจอเหรียญ → กลับมาหน้านี้ + บอกลูกค้า */}
@@ -1743,10 +1746,12 @@ function SellStatus({ req, compact = false, hideDone = false, payTo = '', estThb
             color: 'var(--ink)', font: '700 15px/1.45 Prompt,sans-serif' }}>
             ❗ ร้านยังไม่พบเหรียญเข้าไอดีร้าน · โอนเหรียญในเกมให้เสร็จก่อน แล้วกดยืนยันอีกครั้ง
           </div>)}
-        <b>📤 ขั้นต่อไป: โอนเหรียญ {fmtM(req.coins || st.coins || 0)} เข้าไอดีร้าน</b>
         {payLine}
+        <div style={{ marginTop: 10, font: '700 13.5px/1.4 Prompt,sans-serif', color: 'var(--ink)' }}>
+          1. คัดลอกไอดีร้าน แล้วเข้าเกมโอน <b style={{ color: 'var(--gold)' }}>{coinsText}</b>
+        </div>
         {st.receive_id && (
-          <div style={{ display: 'flex', alignItems: 'center', justifyContent: 'space-between', gap: 10, marginTop: 8, padding: '10px 12px',
+          <div style={{ display: 'flex', alignItems: 'center', justifyContent: 'space-between', gap: 10, marginTop: 6, padding: '10px 12px',
             borderRadius: 10, background: 'rgba(0,0,0,.25)' }}>
             <div><small style={{ color: 'var(--muted)' }}>ไอดี {req.game === 'siam' ? 'Siam' : 'Royal'} ของร้าน</small>
               <div style={{ font: '800 26px/1.1 Prompt,sans-serif', letterSpacing: 1, color: 'var(--ink)' }}>{st.receive_id}</div></div>
@@ -1754,17 +1759,34 @@ function SellStatus({ req, compact = false, hideDone = false, payTo = '', estThb
               onClick={async () => { await copyToClipboard(st.receive_id); setIdCopied(true); setTimeout(() => setIdCopied(false), 2000); }}>
               {idCopied ? 'คัดลอกแล้ว ✓' : '📋 คัดลอก ID'}</button>
           </div>)}
-        {/* 3 ธ.ค. ร้านสั่ง: เน้นให้ชัดว่าต้องกลับมากดปุ่ม */}
-        <div style={{ marginTop: 10, padding: '10px 12px', borderRadius: 10, border: '2px solid var(--bad)', background: 'var(--bad-bg)',
-          color: 'var(--ink)', font: '700 15px/1.45 Prompt,sans-serif' }}>
-          ⚠️ โอนเหรียญในเกมเสร็จแล้ว <span style={{ color: 'var(--bad)' }}>ต้องกลับมากดปุ่มด้านล่าง</span> ร้านถึงจะเริ่มตรวจและโอนเงินให้
+        <div style={{ marginTop: 12, font: '700 13.5px/1.4 Prompt,sans-serif', color: 'var(--ink)' }}>
+          2. โอนในเกมเสร็จแล้ว กลับมากดยืนยันด้านล่าง
         </div>
-        <button type="button" className="bs-btn" disabled={sending} onClick={markTransferred}
-          style={{ marginTop: 10, background: 'var(--good, #1f9d55)', color: '#fff', fontSize: 'clamp(12px, 3.9vw, 17px)', whiteSpace: 'nowrap', paddingLeft: 8, paddingRight: 8 }}>
-          {sending ? 'กำลังแจ้งร้าน...' : '✅ ส่งเหรียญเรียบร้อยแล้ว กดยืนยัน'}</button>
+        {/* 5 ธ.ค. ร้านสั่ง: ปรับข้อความไม่ให้ตัดคำขาด + ปุ่มเขียวเข้มคมชัด + ถามยืนยัน 1 ครั้งกันมือลั่นก่อนโอน */}
+        <div style={{ marginTop: 6, padding: '9px 12px', borderRadius: 10, border: '1.5px solid var(--bad)', background: 'var(--bad-bg)',
+          color: 'var(--ink)', font: '700 13.5px/1.45 Prompt,sans-serif' }}>
+          ⚠️ โอนเหรียญในเกมให้เสร็จก่อน แล้ว<span style={{ color: 'var(--bad)' }}>กลับมากดปุ่มสีเขียว</span> ร้านถึงจะเริ่มตรวจและโอนเงินให้
+        </div>
+        {!askConfirm ? (
+          <button type="button" className="bs-btn" disabled={sending} onClick={() => { setAskCancel(false); setAskConfirm(true); }}
+            style={{ marginTop: 10, background: '#16a34a', color: '#fff', fontSize: 'clamp(13px, 3.9vw, 17px)', whiteSpace: 'nowrap', paddingLeft: 10, paddingRight: 10, boxShadow: '0 6px 16px rgba(22,163,74,.32)' }}>
+            ✅ ส่งเหรียญเรียบร้อยแล้ว กดยืนยัน</button>
+        ) : (
+          <div style={{ marginTop: 10, padding: '12px', borderRadius: 12, border: '2px solid #16a34a', background: 'var(--card)' }}>
+            <div style={{ font: '700 14px/1.45 Prompt,sans-serif', color: 'var(--ink)' }}>
+              ยืนยันว่าเข้าเกมโอน <b style={{ color: 'var(--gold)' }}>{coinsText}</b> เข้าไอดี <b>{st.receive_id || 'ร้าน'}</b> เรียบร้อยแล้ว?
+            </div>
+            <small style={{ display: 'block', marginTop: 3, color: 'var(--muted)' }}>ถ้ายังไม่ได้โอนในเกม ให้กด "ยังไม่ได้โอน" แล้วไปโอนก่อนนะครับ</small>
+            <div style={{ display: 'grid', gridTemplateColumns: '1fr 1.3fr', gap: 8, marginTop: 10 }}>
+              <button type="button" className="bs-btn ghost" disabled={sending} style={{ padding: '10px 8px', fontSize: 14 }} onClick={() => setAskConfirm(false)}>ยังไม่ได้โอน</button>
+              <button type="button" className="bs-btn" disabled={sending} style={{ padding: '10px 8px', fontSize: 14, background: '#16a34a', color: '#fff' }} onClick={markTransferred}>
+                {sending ? 'กำลังแจ้งร้าน...' : '✅ โอนแล้ว ยืนยัน'}</button>
+            </div>
+          </div>
+        )}
         {sendErr && <small style={{ display: 'block', marginTop: 6, color: 'var(--bad)' }}>{sendErr}</small>}
         {!askCancel ? (
-          <button type="button" onClick={() => setAskCancel(true)}
+          <button type="button" onClick={() => { setAskConfirm(false); setAskCancel(true); }}
             style={{ display: 'block', margin: '10px 0 0 auto', background: 'none', border: 0, color: 'var(--muted)', fontSize: 13, textDecoration: 'underline', cursor: 'pointer' }}>
             ยกเลิกคำขอนี้</button>
         ) : (
@@ -1908,6 +1930,8 @@ export function SellPage() {
   const [busy, setBusy] = useState(false);
   const [err, setErr] = useState('');
   const [done, setDone] = useState(null);
+  const [doneSt, setDoneSt] = useState(null);
+  useEffect(() => { setDoneSt(null); }, [done?.code]);
   const recentReqs = useMemo(() => loadSellReqs(), [done]);
   // 3 ธ.ค.: แยกคำขอ 24 ชม. (ยังไม่หมดอายุ) ออกจากประวัติเก่า
   const activeReqs = recentReqs.filter((r) => Date.now() - (r.at || 0) < 24 * 3600 * 1000);
@@ -2162,8 +2186,10 @@ export function SellPage() {
                   </div>
                 </div>
               )}
-              {done.token && <SellStatus req={{ code: done.code, token: done.token, game, coins }} payTo={payTo} estThb={done.est_thb} />}
-              <button type="button" className="bs-btn ghost" style={{ marginTop: 12 }} onClick={() => { setDone(null); setCoins(0); setCustom(''); setReviewing(false); }}>ฝากขายเพิ่ม</button>
+              {done.token && <SellStatus req={{ code: done.code, token: done.token, game, coins }} payTo={payTo} estThb={done.est_thb} onStatus={setDoneSt} />}
+              {!(doneSt?.status === 'pending' && doneSt?.transferred === false) && (done.transferred !== false || doneSt) && (
+                <button type="button" className="bs-btn ghost" style={{ marginTop: 12 }} onClick={() => { setDone(null); setCoins(0); setCustom(''); setReviewing(false); }}>ฝากขายเพิ่ม</button>
+              )}
             </div>
           ) : reviewing ? (
             <div style={{ marginTop: 14 }}>
