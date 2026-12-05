@@ -1903,6 +1903,71 @@ function SellStatus({ req, compact = false, hideDone = false, payTo = '', estThb
   return null;
 }
 
+// 5 ธ.ค. ร้านสั่ง: ป้ายปิดรับฝากขาย + แสดงเวลาเปิดรอบถัดไป + นาฬิกานับถอยหลัง (ถึงเวลาเปิดเองอัตโนมัติ)
+function SellClosedBox({ info, onReopen }) {
+  const reopenMs = info?.reopen_at ? Number(info.reopen_at) * 1000 : 0;
+  const [now, setNow] = useState(() => Date.now());
+  const firedRef = useRef(false);
+  useEffect(() => {
+    firedRef.current = false;
+    if (!reopenMs) return undefined;
+    const t = setInterval(() => {
+      const cur = Date.now();
+      setNow(cur);
+      if (cur >= reopenMs && !firedRef.current) {
+        firedRef.current = true;
+        onReopen && onReopen();
+      }
+    }, 1000);
+    return () => clearInterval(t);
+  }, [reopenMs, onReopen]);
+
+  const leftSec = reopenMs ? Math.max(0, Math.ceil((reopenMs - now) / 1000)) : 0;
+  const hh = Math.floor(leftSec / 3600);
+  const mm = Math.floor((leftSec % 3600) / 60);
+  const ss = leftSec % 60;
+  const countdown = `${String(hh).padStart(2, '0')}:${String(mm).padStart(2, '0')}:${String(ss).padStart(2, '0')}`;
+  const reopenDate = reopenMs ? new Date(reopenMs) : null;
+  const reopenHHMM = reopenDate
+    ? `${String(reopenDate.getHours()).padStart(2, '0')}:${String(reopenDate.getMinutes()).padStart(2, '0')}`
+    : '';
+  const hasHours = !!(info?.hours?.on && info.hours.start && info.hours.end);
+
+  return (
+    <div className="bs-alert warn" style={{ marginTop: 14, textAlign: 'center' }}>
+      <div style={{ fontSize: 24, lineHeight: 1.1 }} aria-hidden="true">⏸️</div>
+      <b style={{ display: 'block', font: '700 16px/1.35 Prompt,sans-serif', marginTop: 4 }}>
+        {info?.close_reason === 'pause' ? 'ร้านปิดพักรับฝากขายชั่วคราว' : 'ขณะนี้ปิดรับฝากขายผ่านเว็บชั่วคราว'}
+      </b>
+      {hasHours && (
+        <div style={{ fontSize: 13.5, marginTop: 6, color: 'var(--ink)' }}>
+          เปิดรับฝากขายเวลา <b>{info.hours.start} – {info.hours.end} น.</b>
+        </div>
+      )}
+      {reopenMs > 0 && leftSec > 0 && (
+        <div style={{ marginTop: 10, padding: '10px 12px', borderRadius: 12, background: 'rgba(0,0,0,.2)', border: '1px dashed color-mix(in srgb,var(--warn) 45%,transparent)' }}>
+          <div style={{ fontSize: 12.5, opacity: .88 }}>
+            เปิดรับอีกครั้งเวลา <b style={{ color: 'var(--ink)' }}>{reopenHHMM} น.</b>
+          </div>
+          <div style={{ font: '800 26px/1.2 Prompt,sans-serif', color: 'var(--ink)', fontVariantNumeric: 'tabular-nums', marginTop: 2 }} aria-live="off">
+            ⏱️ {countdown}
+          </div>
+          <small style={{ display: 'block', marginTop: 3, opacity: .82 }}>ถึงเวลาแล้วหน้านี้จะเปิดให้ฝากขายเองอัตโนมัติ</small>
+        </div>
+      )}
+      <div style={{ fontSize: 13, marginTop: 10 }}>
+        {reopenMs > 0 ? 'หากมีเรื่องด่วน สามารถทักแชทเพจไว้ได้ครับ' : 'ลูกค้าสามารถทักแชทเพจเพื่อสอบถามเวลาเปิดรับ หรือฝากขายกับแอดมินได้โดยตรง'}
+      </div>
+      <div style={{ display: 'flex', gap: 8, marginTop: 12 }}>
+        <a className="bs-btn" style={{ flex: 1, background: '#06C755', color: '#fff', padding: '10px 12px', fontSize: 14 }} href={LINE_OA_URL} target="_blank" rel="noopener noreferrer">ทัก LINE</a>
+        <a className="bs-btn" style={{ flex: 1, background: '#0084FF', color: '#fff', padding: '10px 12px', fontSize: 14 }} href={MESSENGER_URL} target="_blank" rel="noopener noreferrer">
+          Messenger<span className="bs-badge" style={{ marginLeft: 6, background: '#fff', whiteSpace: 'nowrap', flex: 'none', padding: '3px 6px' }}>เร็วสุด</span>
+        </a>
+      </div>
+    </div>
+  );
+}
+
 export function SellPage() {
   const [theme, setTheme] = useState(() => { try { return localStorage.getItem('bossstore_theme2') === 'light' ? 'light' : 'dark'; } catch { return 'dark'; } });
   useEffect(() => {
@@ -2140,19 +2205,9 @@ export function SellPage() {
           <h1 className="bs-h2">💰 ฝากขายเหรียญกับร้าน</h1>
           <p className="bs-sub">โอนเหรียญเข้าไอดีร้านเพื่อฝากขาย · ร้านโอนเงินทดรอง (หักค่าบริการแล้ว) เข้าบัญชีที่ลงทะเบียนไว้</p>
 
-          {/* 3 ธ.ค.: ป้ายปิดรับฝากขายอยู่บนสุด (เห็นทันที + ปุ่มทักแชท) · ซ่อนฟอร์มกรอกไอดีด้านล่าง */}
+          {/* 3 ธ.ค. + 5 ธ.ค.: ป้ายปิดรับฝากขาย + เวลาเปิด + นาฬิกานับถอยหลัง (ถึงเวลาเปิดเองอัตโนมัติ) */}
           {info && !info.open && !checking && (
-            <div className="bs-alert warn" style={{ marginTop: 14, textAlign: 'center' }}>
-              <div style={{ fontSize: 24, lineHeight: 1.1 }} aria-hidden="true">⏸️</div>
-              <b style={{ display: 'block', font: '700 16px/1.35 Prompt,sans-serif', marginTop: 4 }}>ขณะนี้ปิดรับฝากขายผ่านเว็บชั่วคราว</b>
-              <div style={{ fontSize: 13, marginTop: 4 }}>ลูกค้าสามารถทักแชทเพจเพื่อสอบถามเวลาเปิดรับ หรือฝากขายกับแอดมินได้โดยตรง</div>
-              <div style={{ display: 'flex', gap: 8, marginTop: 12 }}>
-                <a className="bs-btn" style={{ flex: 1, background: '#06C755', color: '#fff', padding: '10px 12px', fontSize: 14 }} href={LINE_OA_URL} target="_blank" rel="noopener noreferrer">ทัก LINE</a>
-                <a className="bs-btn" style={{ flex: 1, background: '#0084FF', color: '#fff', padding: '10px 12px', fontSize: 14 }} href={MESSENGER_URL} target="_blank" rel="noopener noreferrer">
-                  Messenger<span className="bs-badge" style={{ marginLeft: 6, background: '#fff', whiteSpace: 'nowrap', flex: 'none', padding: '3px 6px' }}>เร็วสุด</span>
-                </a>
-              </div>
-            </div>)}
+            <SellClosedBox info={info} onReopen={() => setRecheck((n) => n + 1)} />)}
           {/* 1 ธ.ค. ร้านสั่ง: ประวัติเป็นปุ่ม ลูกค้ากดดูเอง (ไม่โชว์สลิปใหญ่ค้างบนหน้า) */}
           {/* 3 ธ.ค. ร้านสั่ง: คำขอ 24 ชม. ล่าสุด (ยังรอกดโอนเหรียญ/รอร้านโอนเงิน) โชว์บนสุดเสมอ ไม่ซ่อนในประวัติ */}
           {!done && !reviewing && activeReqs.length > 0 && (
