@@ -2004,10 +2004,6 @@ export function SellPage() {
   // 3 ธ.ค.: แยกคำขอ 24 ชม. (ยังไม่หมดอายุ) ออกจากประวัติเก่า
   const activeReqs = recentReqs.filter((r) => Date.now() - (r.at || 0) < 24 * 3600 * 1000);
   const oldReqs = recentReqs.filter((r) => Date.now() - (r.at || 0) >= 24 * 3600 * 1000);
-  // 3 ธ.ค. ร้านสั่ง: บัญชีรับเงินมีชื่อธนาคาร (เช่น "กสิกรไทย xxx-x-x0106") · ปิดเลขเหมือนเดิม
-  const payTo = info?.payout?.bank
-    ? `${info.payout.bank} ${info.payout.account || done?.bank_hint || ''}`.trim()
-    : (done?.bank_hint || '');
   // 3 ธ.ค.: แยกคำขอ 24 ชม. (ยังไม่หมดอายุ) ออกจากประวัติเก่า · ประวัติเก่าพับไว้ก่อน (คำขอล่าสุดโชว์บนสุดอยู่แล้ว)
   const [showHist, setShowHist] = useState(false);
   const [showTerms, setShowTerms] = useState(false);
@@ -2043,7 +2039,14 @@ export function SellPage() {
   }, [game]);  // eslint-disable-line react-hooks/exhaustive-deps
 
   const unit = game === 'siam' ? 100_000_000 : 1_000_000;
-  const isWallet = !!info?.payout?.wallet;  // 5 ธ.ค.: ต้องประกาศก่อนใช้ใน est (เดิมอยู่ข้างล่าง → ใส่จำนวนแล้วหน้าเว็บดับ)
+  // 8 ธ.ค. ร้านสั่ง: ทั้งผู้ขายใหม่และผู้ขายที่ลงทะเบียนแล้ว (ถ้าผูกหลายบัญชีฝั่งซื้อ) กดเลือกสลับบัญชีรับเงินได้
+  const canPickAcct = !!(info?.accounts?.length && (!info.registered || info.accounts.length > 1));
+  const activePick = canPickAcct ? (pick ?? info.default_pick ?? info.accounts[0]?.i) : null;
+  const pickedAcc = canPickAcct ? (info.accounts || []).find((a) => a.i === activePick) : null;
+  const isWallet = pickedAcc ? !!pickedAcc.wallet : !!info?.payout?.wallet;
+  const payTo = pickedAcc
+    ? `${pickedAcc.bank || ''} ${pickedAcc.account || ''}`.trim()
+    : (info?.payout?.bank ? `${info.payout.bank} ${info.payout.account || done?.bank_hint || ''}`.trim() : (done?.bank_hint || ''));
   const estRaw = info?.rate && coins ? (coins / unit) * Number(info.rate) : null;
   // 4 ธ.ค. ร้านสั่ง: รับเข้าวอเล็ต → ปัดลงให้ลงท้ายด้วย 0 (225 → 220) · แจ้งลูกค้าก่อนกดยืนยัน
   const est = estRaw != null && isWallet ? Math.floor(Math.round(estRaw * 100) / 100 / 10) * 10 : estRaw;
@@ -2107,13 +2110,15 @@ export function SellPage() {
   const idDone = idOk && !!info?.open && !checking && !['', 'checking'].includes(lookNow.status);
   const regOnly = needKyc && !!info?.first_verify;
   // 5 ธ.ค. ร้านสั่ง (#VWPET6): บัญชีที่ได้จากสลิปปิดบางหลัก → ลูกค้ากรอกเลขเต็มครั้งเดียว (บอทเช็กว่าตรงกับเลขที่เห็นในสลิป)
-  const pickedAcc = (info?.accounts || []).find((a) => a.i === (pick ?? info?.accounts?.[0]?.i));
+  const switchedAcct = !!(info?.registered && pickedAcc && pickedAcc.i !== info.default_pick);
   const needFull = !!(info?.open && idOk && !showVerify && (
-    (info.registered && info.payout?.need_full) || (needKyc && !needFields && pickedAcc?.partial) || needAcct));
+    (switchedAcct ? !!pickedAcc?.partial : (info.registered && info.payout?.need_full))
+    || (needKyc && !needFields && pickedAcc?.partial) || needAcct));
   const fullDigits = fullAcct.replace(/\D/g, '');
   const fullOk = !needFull || (fullDigits.length >= 10 && fullDigits.length <= 15);
-  const fullLabel = info?.registered && info.payout ? `${info.payout.bank} ${info.payout.account}`
-    : pickedAcc ? `${pickedAcc.bank} ${pickedAcc.account}` : (needAcct ? `${needAcct.bank || ''} ${needAcct.hint || ''}`.trim() : '');
+  const fullLabel = pickedAcc ? `${pickedAcc.bank} ${pickedAcc.account}`
+    : (info?.registered && info.payout ? `${info.payout.bank} ${info.payout.account}`
+      : (needAcct ? `${needAcct.bank || ''} ${needAcct.hint || ''}`.trim() : ''));
   const fullBox = needFull ? (
     <label style={{ display: 'flex', flexDirection: 'column', gap: 6, marginTop: 14, padding: '12px 14px', borderRadius: 12, border: '2px solid var(--warn)', background: 'var(--warn-bg)' }}>
       <span className="bs-label" style={{ color: 'var(--ink)' }}>🏦 กรอกเลขบัญชีรับเงินให้ครบทุกหลัก (ครั้งเดียว)</span>
@@ -2139,7 +2144,8 @@ export function SellPage() {
     try {
       // 3 ธ.ค.: wait_transfer = ร้านยังไม่ได้การ์ด จนลูกค้ากด "✅ โอนเหรียญเรียบร้อยแล้ว"
       const body = { game, game_id: gameId, coins: String(regOnly ? (info?.min_coins || unit) : coins), wait_transfer: true,
-        ...(needFull ? { full_account: fullDigits } : {}) };
+        ...(needFull ? { full_account: fullDigits } : {}),
+        ...(info?.registered && canPickAcct && activePick != null ? { account_pick: activePick } : {}) };
       if (needKyc) {
         body.kyc = { name: kyc.name.trim(), phone, national_id: needId ? kyc.nid : '', bank: kyc.bank, account: acct, image: needId ? kyc.image : '',
           extra_ids: extraIds, account_pick: needFields ? undefined : (pick ?? info?.accounts?.[0]?.i), adult: kyc.adult, consent: kyc.consent, accept: info.terms_version };
@@ -2350,7 +2356,21 @@ export function SellPage() {
                 </div>)}
               {idOk && info?.open && info.registered && !showVerify && (
                 <div className={`bs-alert ${info.pending ? 'warn' : 'good'}`} style={{ marginTop: 8 }}>
-                  {info.pending ? `⏳ ลงทะเบียนแล้ว · รอร้านตรวจ${needId ? 'บัตร' : 'ข้อมูล'} (ฝากขายได้ ร้านโอนเงินหลังตรวจ)` : '✓ ลงทะเบียนแล้ว'} · ร้านโอนเข้าบัญชี {info.payout ? `${info.payout.bank} ${info.payout.account} (${info.payout.first_name || '-'})` : (info.bank_hint || 'ที่ลงทะเบียนไว้')}</div>)}
+                  {info.pending ? `⏳ ลงทะเบียนแล้ว · รอร้านตรวจ${needId ? 'บัตร' : 'ข้อมูล'} (ฝากขายได้ ร้านโอนเงินหลังตรวจ)` : '✓ ลงทะเบียนแล้ว'} · ร้านโอนเข้าบัญชี {pickedAcc ? `${pickedAcc.bank} ${pickedAcc.account} (${pickedAcc.first_name || '-'})` : (info.payout ? `${info.payout.bank} ${info.payout.account} (${info.payout.first_name || '-'})` : (info.bank_hint || 'ที่ลงทะเบียนไว้'))}</div>)}
+              {idOk && info?.open && info.registered && !showVerify && canPickAcct && (
+                <div style={{ ...field, marginTop: 10 }}>
+                  <span className="bs-label">🏦 เลือกบัญชีรับเงิน <small>กดสลับบัญชีที่เคยเติมได้</small></span>
+                  {(info.accounts || []).map((a) => {
+                    const on = activePick === a.i;
+                    return (
+                      <button key={a.i} type="button" className="bs-opt" role="radio" aria-checked={on}
+                        style={{ textAlign: 'left', padding: '11px 14px' }} onClick={() => { setPick(a.i); setFullAcct(''); setNeedAcct(null); }}>
+                        {on && <span className="bs-tag">เลือกอยู่</span>}
+                        <b>{a.wallet ? '💳' : '🏦'} {a.bank || 'ธนาคาร'} {a.account}</b>
+                        <span className="s">ชื่อ {a.first_name || '-'}{a.wallet ? ' · ขั้นต่ำ 100฿ ปัดลงท้าย 0' : ''}</span>
+                      </button>);
+                  })}
+                </div>)}
               {idOk && info?.open && info.registered && !showVerify && fullBox}
 
               {showVerify && (
