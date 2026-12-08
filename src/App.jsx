@@ -1652,6 +1652,24 @@ function saveSellReq(r) {
   try { localStorage.setItem(SELL_REQS_KEY, JSON.stringify([r, ...loadSellReqs().filter((x) => x.code !== r.code)].slice(0, 10))); } catch { /* ข้ามได้ */ }
 }
 
+function NightCutoffBanner({ start = '03:00', end = '09:00', style = {} }) {
+  return (
+    <div role="alert" style={{
+      marginTop: 12, padding: '12px 14px', borderRadius: 14,
+      border: '2px solid #f59e0b',
+      background: 'linear-gradient(135deg, rgba(245,158,11,.20), rgba(234,88,12,.14))',
+      color: 'var(--ink)', lineHeight: 1.5, ...style,
+    }}>
+      <div style={{ font: '800 14.5px/1.35 Prompt,sans-serif', color: '#f59e0b' }}>
+        🌙 ช่วงเวลานอกรอบโอน ({start} – {end} น.)
+      </div>
+      <div style={{ marginTop: 4, fontSize: 13.5 }}>
+        สามารถโอนเหรียญส่งคำขอฝากขายไว้ได้ตามปกติ ร้านจะเริ่มโอนเงินให้ตามคิวตั้งแต่เวลา <b>{end} น.</b> เป็นต้นไป
+      </div>
+    </div>
+  );
+}
+
 function SellStatus({ req, compact = false, hideDone = false, payTo = '', estThb = null, onStatus = null }) {
   const [st, setSt] = useState(null);
   useEffect(() => { if (onStatus && st) onStatus(st); }, [st, onStatus]);
@@ -1662,9 +1680,22 @@ function SellStatus({ req, compact = false, hideDone = false, payTo = '', estThb
   const [, setNow] = useState(0);
   // 2 ธ.ค. ร้านสั่ง: นับถอยหลัง 5 นาที (เดินทุกวินาที) ครบแล้วโชว์ปุ่มทักเพจ/LINE
   useEffect(() => { const t = setInterval(() => setNow((n) => n + 1), 1000); return () => clearInterval(t); }, []);
-  const left = Math.max(0, Math.ceil(((pressedAt || t0) + 5 * 60 * 1000 - Date.now()) / 1000));
+  const nowMs = Date.now();
+  const left = Math.max(0, Math.ceil(((pressedAt || t0) + 5 * 60 * 1000 - nowMs) / 1000));
   const late = left === 0;
   const mmss = `${Math.floor(left / 60)}:${String(left % 60).padStart(2, '0')}`;
+  // 8 ธ.ค. ร้านสั่ง: คำขอช่วงตัดรอบดึก (03:00–09:00) → นับถอยหลังไปรอบโอนเช้า 09:00 น. และซ่อนปุ่มทักแชทจนเลยรอบโอน 10 นาที
+  const resumeIso = st?.payout_resume_at || req.payoutResumeAt || null;
+  const nightStart = st?.night_start || req.nightStart || '03:00';
+  const nightEnd = st?.night_end || req.nightEnd || '09:00';
+  const resumeMs = resumeIso ? Date.parse(resumeIso) : NaN;
+  const hasNightResume = Number.isFinite(resumeMs);
+  const nightLeftSec = hasNightResume ? Math.max(0, Math.ceil((resumeMs - nowMs) / 1000)) : 0;
+  const nightHh = Math.floor(nightLeftSec / 3600);
+  const nightMm = Math.floor((nightLeftSec % 3600) / 60);
+  const nightSs = nightLeftSec % 60;
+  const nightHhmmss = `${String(nightHh).padStart(2, '0')}:${String(nightMm).padStart(2, '0')}:${String(nightSs).padStart(2, '0')}`;
+  const nightLate = hasNightResume && nowMs >= resumeMs + 10 * 60 * 1000;
   useEffect(() => {
     let alive = true, timer;
     const tick = async () => {
@@ -1715,7 +1746,13 @@ function SellStatus({ req, compact = false, hideDone = false, payTo = '', estThb
     try {
       const d = await (await fetch('/api/sell', { method: 'POST', headers: { 'Content-Type': 'application/json' },
         body: JSON.stringify({ action: 'transferred', code: req.code, token: req.token }) })).json();
-      if (d.transferred) { setAskConfirm(false); setPressedAt(Date.now()); setSt((s) => ({ ...s, status: d.status || 'pending', transferred: true })); }
+      if (d.transferred) {
+        setAskConfirm(false); setPressedAt(Date.now());
+        setSt((s) => ({ ...s, status: d.status || 'pending', transferred: true,
+          ...(d.payout_resume_at ? { payout_resume_at: d.payout_resume_at } : {}),
+          ...(d.night_start ? { night_start: d.night_start } : {}),
+          ...(d.night_end ? { night_end: d.night_end } : {}) }));
+      }
       else setSendErr(d.message || 'แจ้งร้านไม่ได้ กรุณาลองใหม่ หรือทักแชทร้าน');
     } catch { setSendErr('เชื่อมต่อร้านไม่ได้ ลองใหม่'); }
     setSending(false);
@@ -1747,6 +1784,7 @@ function SellStatus({ req, compact = false, hideDone = false, payTo = '', estThb
             ❗ ร้านยังไม่พบเหรียญเข้าไอดีร้าน · โอนเหรียญในเกมให้เสร็จก่อน แล้วกดยืนยันอีกครั้ง
           </div>)}
         {payLine}
+        {hasNightResume && <NightCutoffBanner start={nightStart} end={nightEnd} style={{ marginTop: 10 }} />}
         <div style={{ marginTop: 10, font: '700 13.5px/1.4 Prompt,sans-serif', color: 'var(--ink)' }}>
           1. คัดลอกไอดีร้าน แล้วเข้าเกมโอน <b style={{ color: 'var(--gold)' }}>{coinsText}</b>
         </div>
@@ -1776,7 +1814,13 @@ function SellStatus({ req, compact = false, hideDone = false, payTo = '', estThb
             <div style={{ font: '700 14px/1.45 Prompt,sans-serif', color: 'var(--ink)' }}>
               ยืนยันว่าเข้าเกมโอน <b style={{ color: 'var(--gold)' }}>{coinsText}</b> เข้าไอดี <b>{st.receive_id || 'ร้าน'}</b> เรียบร้อยแล้ว?
             </div>
-            <small style={{ display: 'block', marginTop: 3, color: 'var(--muted)' }}>ถ้ายังไม่ได้โอนในเกม ให้กด "ยังไม่ได้โอน" แล้วไปโอนก่อนนะครับ</small>
+            {hasNightResume && (
+              <div style={{ marginTop: 6, padding: '6px 10px', borderRadius: 8, background: 'rgba(245,158,11,.18)', border: '1px solid #f59e0b',
+                color: '#f59e0b', font: '700 13px/1.4 Prompt,sans-serif' }}>
+                🌙 รายการนี้จะได้รับเงินรอบเช้า {nightEnd} น.
+              </div>
+            )}
+            <small style={{ display: 'block', marginTop: 4, color: 'var(--muted)' }}>ถ้ายังไม่ได้โอนในเกม ให้กด "ยังไม่ได้โอน" แล้วไปโอนก่อนนะครับ</small>
             <div style={{ display: 'grid', gridTemplateColumns: '1fr 1.3fr', gap: 8, marginTop: 10 }}>
               <button type="button" className="bs-btn ghost" disabled={sending} style={{ padding: '10px 8px', fontSize: 14 }} onClick={() => setAskConfirm(false)}>ยังไม่ได้โอน</button>
               <button type="button" className="bs-btn" disabled={sending} style={{ padding: '10px 8px', fontSize: 14, background: 'linear-gradient(135deg, #10b981, #059669)', color: '#fff', boxShadow: 'inset 0 1px 0 rgba(255,255,255,.22), 0 6px 16px rgba(16,185,129,.32)' }} onClick={markTransferred}>
@@ -1804,31 +1848,74 @@ function SellStatus({ req, compact = false, hideDone = false, payTo = '', estThb
     return (
       <div className="bs-alert warn" style={{ marginTop: 10 }}>
         <div style={{ display: 'flex', justifyContent: 'space-between', alignItems: 'center', gap: 8, flexWrap: 'wrap' }}>
-          <span>⏳ <b>กำลังตรวจเหรียญและโอนเงิน</b></span>
+          <span>{hasNightResume ? <>🌙 <b>รอโอนเงินรอบเช้า {nightEnd} น.</b></> : <>⏳ <b>กำลังตรวจเหรียญและโอนเงิน</b></>}</span>
           <span style={{ fontSize: 12.5, opacity: .85 }}>{head}</span>
         </div>
         {payLine}
-        {!late && (
-          <div style={{ marginTop: 10, textAlign: 'center', paddingTop: 8, borderTop: '1px dashed color-mix(in srgb,var(--warn) 35%,transparent)' }}>
-            <div style={{ fontSize: 12.5, opacity: .85 }}>ทำรายการภายใน</div>
-            <div style={{ font: '800 28px/1.15 Prompt,sans-serif', fontVariantNumeric: 'tabular-nums', whiteSpace: 'nowrap', marginTop: 2 }} aria-live="off">⏱️ {mmss} นาที</div>
-            <small style={{ display: 'block', marginTop: 4, opacity: .85 }}>หน้านี้จะอัปเดตและโชว์สลิปให้อัตโนมัติ</small>
-            <small style={{ display: 'block', marginTop: 6 }}>หากเกินเวลา ทักแชทร้านพร้อมรหัส <b>#{req.code}</b> ได้เลย</small>
-            <div style={{ display: 'flex', gap: 8, marginTop: 8 }}>
-              <a className="bs-btn" style={{ flex: 1, background: '#06C755', color: '#fff', padding: '8px 10px', fontSize: 13.5 }} href={LINE_OA_URL} target="_blank" rel="noopener noreferrer">ทัก LINE</a>
-              <a className="bs-btn" style={{ flex: 1, background: '#0084FF', color: '#fff', padding: '8px 10px', fontSize: 13.5 }} href={MESSENGER_URL} target="_blank" rel="noopener noreferrer">ทัก Messenger</a>
-            </div>
-          </div>
+        {hasNightResume ? (
+          <>
+            {!nightLate ? (
+              <div style={{ marginTop: 10, textAlign: 'center', paddingTop: 8, borderTop: '1px dashed color-mix(in srgb,var(--warn) 35%,transparent)' }}>
+                {nightLeftSec > 0 ? (
+                  <>
+                    <div style={{ fontSize: 13.5, fontWeight: 700, color: '#f59e0b' }}>
+                      🌙 รอโอนเงินรอบเช้า {nightEnd} น. (อีก {nightHhmmss})
+                    </div>
+                    <div style={{ font: '800 28px/1.15 Prompt,sans-serif', fontVariantNumeric: 'tabular-nums', whiteSpace: 'nowrap', marginTop: 4 }} aria-live="off">
+                      ⏱️ {nightHhmmss}
+                    </div>
+                    <small style={{ display: 'block', marginTop: 6, opacity: .88 }}>
+                      ร้านจะเริ่มโอนเงินให้ตามคิวตั้งแต่เวลา {nightEnd} น. · หน้านี้จะอัปเดตและโชว์สลิปให้อัตโนมัติ
+                    </small>
+                  </>
+                ) : (
+                  <>
+                    <div style={{ fontSize: 14, fontWeight: 700, color: '#f59e0b' }}>
+                      ☀️ ถึงรอบโอนเงินเช้า {nightEnd} น. แล้ว · ร้านกำลังทยอยโอนตามคิว
+                    </div>
+                    <small style={{ display: 'block', marginTop: 6, opacity: .88 }}>
+                      หน้านี้จะอัปเดตและโชว์สลิปให้อัตโนมัติ
+                    </small>
+                  </>
+                )}
+              </div>
+            ) : (
+              <>
+                <div style={{ marginTop: 10 }}><b>เลยเวลารอบโอนเช้า {nightEnd} น. เกิน 10 นาทีแล้ว? ทักแชทร้านพร้อมรหัส #{req.code}</b></div>
+                <div style={{ display: 'flex', gap: 8, marginTop: 8 }}>
+                  <a className="bs-btn" style={{ flex: 1, background: '#06C755', color: '#fff' }} href={LINE_OA_URL} target="_blank" rel="noopener noreferrer">LINE</a>
+                  <a className="bs-btn" style={{ flex: 1, background: '#0084FF', color: '#fff' }} href={MESSENGER_URL} target="_blank" rel="noopener noreferrer">
+                    Messenger<span className="bs-badge" style={{ marginLeft: 6, background: '#fff', whiteSpace: 'nowrap', flex: 'none', padding: '4px 7px' }}>เร็วสุด</span>
+                  </a>
+                </div>
+              </>
+            )}
+          </>
+        ) : (
+          <>
+            {!late && (
+              <div style={{ marginTop: 10, textAlign: 'center', paddingTop: 8, borderTop: '1px dashed color-mix(in srgb,var(--warn) 35%,transparent)' }}>
+                <div style={{ fontSize: 12.5, opacity: .85 }}>ทำรายการภายใน</div>
+                <div style={{ font: '800 28px/1.15 Prompt,sans-serif', fontVariantNumeric: 'tabular-nums', whiteSpace: 'nowrap', marginTop: 2 }} aria-live="off">⏱️ {mmss} นาที</div>
+                <small style={{ display: 'block', marginTop: 4, opacity: .85 }}>หน้านี้จะอัปเดตและโชว์สลิปให้อัตโนมัติ</small>
+                <small style={{ display: 'block', marginTop: 6 }}>หากเกินเวลา ทักแชทร้านพร้อมรหัส <b>#{req.code}</b> ได้เลย</small>
+                <div style={{ display: 'flex', gap: 8, marginTop: 8 }}>
+                  <a className="bs-btn" style={{ flex: 1, background: '#06C755', color: '#fff', padding: '8px 10px', fontSize: 13.5 }} href={LINE_OA_URL} target="_blank" rel="noopener noreferrer">ทัก LINE</a>
+                  <a className="bs-btn" style={{ flex: 1, background: '#0084FF', color: '#fff', padding: '8px 10px', fontSize: 13.5 }} href={MESSENGER_URL} target="_blank" rel="noopener noreferrer">ทัก Messenger</a>
+                </div>
+              </div>
+            )}
+            {late && (<>
+              <div style={{ marginTop: 10 }}><b>รอเกิน 5 นาทีแล้ว? ทักแชทร้านพร้อมรหัส #{req.code}</b></div>
+              <div style={{ display: 'flex', gap: 8, marginTop: 8 }}>
+                <a className="bs-btn" style={{ flex: 1, background: '#06C755', color: '#fff' }} href={LINE_OA_URL} target="_blank" rel="noopener noreferrer">LINE</a>
+                <a className="bs-btn" style={{ flex: 1, background: '#0084FF', color: '#fff' }} href={MESSENGER_URL} target="_blank" rel="noopener noreferrer">
+                  Messenger<span className="bs-badge" style={{ marginLeft: 6, background: '#fff', whiteSpace: 'nowrap', flex: 'none', padding: '4px 7px' }}>เร็วสุด</span>
+                </a>
+              </div>
+            </>)}
+          </>
         )}
-        {late && (<>
-          <div style={{ marginTop: 10 }}><b>รอเกิน 5 นาทีแล้ว? ทักแชทร้านพร้อมรหัส #{req.code}</b></div>
-          <div style={{ display: 'flex', gap: 8, marginTop: 8 }}>
-            <a className="bs-btn" style={{ flex: 1, background: '#06C755', color: '#fff' }} href={LINE_OA_URL} target="_blank" rel="noopener noreferrer">LINE</a>
-            <a className="bs-btn" style={{ flex: 1, background: '#0084FF', color: '#fff' }} href={MESSENGER_URL} target="_blank" rel="noopener noreferrer">
-              Messenger<span className="bs-badge" style={{ marginLeft: 6, background: '#fff', whiteSpace: 'nowrap', flex: 'none', padding: '4px 7px' }}>เร็วสุด</span>
-            </a>
-          </div>
-        </>)}
         {/* 3 ธ.ค. ร้านสั่ง: ลูกค้ากดส่งเหรียญเรียบร้อยแล้ว = เหรียญอยู่ที่ร้าน → ไม่มีปุ่มยกเลิก (กันมือลั่น) */}
         {st.transferred === true ? null : !askCancel ? (
           <button type="button" onClick={() => setAskCancel(true)}
@@ -2129,6 +2216,12 @@ export function SellPage() {
     </label>) : null;
   const ready = info?.open && idOk && (regOnly || (minOk && walletOk)) && fullOk && !kycErrors.length && !busy && !idNotFound && lookNow.status !== 'checking'
     && !noBuy && !showVerify;
+  // 8 ธ.ค. ร้านสั่ง: ตัดรอบโอนเงินช่วงดึก (03:00–09:00 น.)
+  const nightMode = !!(info?.open && info?.night_mode);
+  const nightStart = info?.night_start || '03:00';
+  const nightEnd = info?.night_end || '09:00';
+  const [askNightSubmit, setAskNightSubmit] = useState(false);
+  useEffect(() => { setAskNightSubmit(false); }, [game, gameId, coins, nightMode]);
 
   const pickImage = async (e) => {
     const f = e.target.files && e.target.files[0];
@@ -2152,8 +2245,15 @@ export function SellPage() {
       }
       const d = await (await fetch('/api/sell', { method: 'POST', headers: { 'Content-Type': 'application/json' }, body: JSON.stringify(body) })).json();
       if (d.status === 'ok') {
-        if (d.token) saveSellReq({ code: d.code, token: d.token, game, coins, payTo: payTo || d.bank_hint || '', estThb: d.est_thb ?? est ?? null, at: Date.now() });
+        if (d.token) saveSellReq({
+          code: d.code, token: d.token, game, coins, payTo: payTo || d.bank_hint || '', estThb: d.est_thb ?? est ?? null,
+          payoutResumeAt: d.payout_resume_at || null,
+          nightStart: d.night_start || info?.night_start || '03:00',
+          nightEnd: d.night_end || info?.night_end || '09:00',
+          at: Date.now(),
+        });
         rememberSellId(game, gameId);
+        setAskNightSubmit(false);
         setDone(d);
       }
       else if (d.status === 'need_kyc') { setInfo((i) => ({ ...i, registered: false })); setReviewing(false); }
@@ -2167,16 +2267,19 @@ export function SellPage() {
   const field = { display: 'flex', flexDirection: 'column', gap: 6, marginTop: 14 };
   const box = { borderRadius: 16, padding: '14px 16px', marginTop: 14 };
   const shopIdBox = info?.receive_id ? (
-    <div style={{ ...box, border: '2px solid var(--bad)', background: 'var(--bad-bg)' }}>
-      <b style={{ font: '700 15px/1.3 Prompt,sans-serif', color: 'var(--bad)' }}>🚨 โอนเหรียญ {coins ? fmtM(coins) : ''} เข้าไอดีร้านนี้</b>
-      <div style={{ display: 'flex', alignItems: 'center', justifyContent: 'space-between', gap: 10, marginTop: 8 }}>
-        <div><small style={{ color: 'var(--muted)' }}>ไอดี {game === 'siam' ? 'Siam' : 'Royal'} ของร้าน</small>
-          <div style={{ font: '800 28px/1.1 Prompt,sans-serif', letterSpacing: 1, color: 'var(--ink)' }}>{info.receive_id}</div></div>
-        <button type="button" className="bs-btn primary" style={{ width: 'auto', padding: '10px 14px', fontSize: 14 }} onClick={copyId}>
-          {copied ? 'คัดลอกแล้ว ✓' : '📋 คัดลอก ID'}</button>
+    <>
+      {nightMode && <NightCutoffBanner start={nightStart} end={nightEnd} />}
+      <div style={{ ...box, border: '2px solid var(--bad)', background: 'var(--bad-bg)' }}>
+        <b style={{ font: '700 15px/1.3 Prompt,sans-serif', color: 'var(--bad)' }}>🚨 โอนเหรียญ {coins ? fmtM(coins) : ''} เข้าไอดีร้านนี้</b>
+        <div style={{ display: 'flex', alignItems: 'center', justifyContent: 'space-between', gap: 10, marginTop: 8 }}>
+          <div><small style={{ color: 'var(--muted)' }}>ไอดี {game === 'siam' ? 'Siam' : 'Royal'} ของร้าน</small>
+            <div style={{ font: '800 28px/1.1 Prompt,sans-serif', letterSpacing: 1, color: 'var(--ink)' }}>{info.receive_id}</div></div>
+          <button type="button" className="bs-btn primary" style={{ width: 'auto', padding: '10px 14px', fontSize: 14 }} onClick={copyId}>
+            {copied ? 'คัดลอกแล้ว ✓' : '📋 คัดลอก ID'}</button>
+        </div>
+        <small style={{ display: 'block', marginTop: 8, color: 'var(--ink)' }}>โอนเหรียญในเกมให้เสร็จก่อน แล้วค่อยกดปุ่ม "ส่งคำขอฝากขาย" ด้านล่าง</small>
       </div>
-      <small style={{ display: 'block', marginTop: 8, color: 'var(--ink)' }}>โอนเหรียญในเกมให้เสร็จก่อน แล้วค่อยกดปุ่ม "ส่งคำขอฝากขาย" ด้านล่าง</small>
-    </div>
+    </>
   ) : null;
 
   if (showExample) {
@@ -2210,6 +2313,9 @@ export function SellPage() {
           <ModeTabs active="sell" />
           <h1 className="bs-h2">💰 ฝากขายเหรียญกับร้าน</h1>
           <p className="bs-sub">โอนเหรียญเข้าไอดีร้านเพื่อฝากขาย · ร้านโอนเงินทดรอง (หักค่าบริการแล้ว) เข้าบัญชีที่ลงทะเบียนไว้</p>
+
+          {/* 8 ธ.ค. ร้านสั่ง: แบนเนอร์เตือนช่วงเวลานอกรอบโอน (03:00–09:00 น.) ด้านบนฟอร์ม */}
+          {nightMode && !done && <NightCutoffBanner start={nightStart} end={nightEnd} />}
 
           {/* 3 ธ.ค. + 5 ธ.ค.: ป้ายปิดรับฝากขาย + เวลาเปิด + นาฬิกานับถอยหลัง (ถึงเวลาเปิดเองอัตโนมัติ) */}
           {info && !info.open && !checking && (
@@ -2263,7 +2369,19 @@ export function SellPage() {
                   </div>
                 </div>
               )}
-              {done.token && <SellStatus req={{ code: done.code, token: done.token, game, coins }} payTo={payTo} estThb={done.est_thb} onStatus={setDoneSt} />}
+              {done.token && (
+                <SellStatus
+                  req={{
+                    code: done.code, token: done.token, game, coins,
+                    payoutResumeAt: done.payout_resume_at || null,
+                    nightStart: done.night_start || nightStart,
+                    nightEnd: done.night_end || nightEnd,
+                  }}
+                  payTo={payTo}
+                  estThb={done.est_thb}
+                  onStatus={setDoneSt}
+                />
+              )}
               {!(doneSt?.status === 'pending' && doneSt?.transferred === false) && (done.transferred !== false || doneSt) && (
                 <button type="button" className="bs-btn ghost" style={{ marginTop: 12 }} onClick={() => { setDone(null); setCoins(0); setCustom(''); setReviewing(false); }}>ฝากขายเพิ่ม</button>
               )}
@@ -2285,6 +2403,12 @@ export function SellPage() {
                   <div style={{ font: '800 24px/1.2 Prompt,sans-serif' }}>{[gameId, ...extraIds].join(' · ')}</div>
                 </div>
               </div>
+              {nightMode && !regOnly && (
+                <div style={{ marginTop: 12, padding: '10px 12px', borderRadius: 12, border: '1.5px solid #f59e0b',
+                  background: 'rgba(245,158,11,.16)', color: '#f59e0b', font: '700 13.5px/1.45 Prompt,sans-serif' }}>
+                  🌙 รายการนี้จะได้รับเงินรอบเช้า {nightEnd} น.
+                </div>
+              )}
               {err && <div className="bs-alert bad" style={{ marginTop: 12 }}>{err}</div>}
               <div style={{ display: 'grid', gridTemplateColumns: '1fr 2fr', gap: 10, marginTop: 16 }}>
                 <button type="button" className="bs-btn ghost" onClick={() => setReviewing(false)}>✏️ แก้ไข</button>
@@ -2615,9 +2739,30 @@ export function SellPage() {
                   ...kycErrors].filter(Boolean);
                 return miss.length ? <div className="bs-alert bad" style={{ marginTop: 12 }}>⚠️ ยังขาด: {miss.join(' · ')}</div> : null;
               })()}
-              <button type="button" className="bs-btn primary" style={{ marginTop: 14 }} disabled={!ready}
-                onClick={() => (needKyc && needFields ? setReviewing(true) : submit())}>
-                {busy ? 'กำลังส่ง...' : checking ? 'กำลังตรวจไอดี...' : needKyc ? (needFields ? 'ถัดไป: ตรวจทานข้อมูล' : '📝 ลงทะเบียนผู้ฝากขาย') : 'ยืนยัน'}</button>
+              {!askNightSubmit ? (
+                <button type="button" className="bs-btn primary" style={{ marginTop: 14 }} disabled={!ready}
+                  onClick={() => {
+                    if (needKyc && needFields) setReviewing(true);
+                    else if (nightMode && !regOnly) setAskNightSubmit(true);
+                    else submit();
+                  }}>
+                  {busy ? 'กำลังส่ง...' : checking ? 'กำลังตรวจไอดี...' : needKyc ? (needFields ? 'ถัดไป: ตรวจทานข้อมูล' : '📝 ลงทะเบียนผู้ฝากขาย') : 'ยืนยัน'}</button>
+              ) : (
+                <div style={{ marginTop: 14, padding: '14px', borderRadius: 14, border: '2px solid #f59e0b',
+                  background: 'linear-gradient(135deg, rgba(245,158,11,.18), rgba(234,88,12,.10))' }}>
+                  <div style={{ font: '800 15px/1.4 Prompt,sans-serif', color: '#f59e0b' }}>
+                    🌙 รายการนี้จะได้รับเงินรอบเช้า {nightEnd} น.
+                  </div>
+                  <div style={{ marginTop: 4, fontSize: 13.5, color: 'var(--ink)', lineHeight: 1.45 }}>
+                    ขณะนี้อยู่ในช่วงนอกรอบโอน ({nightStart} – {nightEnd} น.) ร้านจะเริ่มโอนเงินให้ตามคิวตั้งแต่เวลา <b>{nightEnd} น.</b> เป็นต้นไป · ยืนยันส่งคำขอฝากขายหรือไม่?
+                  </div>
+                  <div style={{ display: 'grid', gridTemplateColumns: '1fr 1.6fr', gap: 8, marginTop: 12 }}>
+                    <button type="button" className="bs-btn ghost" disabled={busy} style={{ padding: '10px 8px', fontSize: 14 }} onClick={() => setAskNightSubmit(false)}>ยกเลิก</button>
+                    <button type="button" className="bs-btn primary" disabled={busy} style={{ padding: '10px 8px', fontSize: 14 }} onClick={submit}>
+                      {busy ? 'กำลังส่ง...' : `✅ ยืนยัน (รับเงิน ${nightEnd} น.)`}</button>
+                  </div>
+                </div>
+              )}
               <p className="bs-sub" style={{ marginTop: 10, textAlign: 'center' }}>{regOnly
                 ? 'ลงทะเบียนครั้งแรก แล้วทักแชทร้านเพื่อยืนยัน · ยังไม่ต้องโอนเหรียญ'
                 : 'กดยืนยัน → โอนเหรียญเข้าไอดีร้าน → กด "ส่งเหรียญเรียบร้อยแล้ว กดยืนยัน" · ร้านโอนเงินทดรองเข้าบัญชีที่ลงทะเบียนไว้เท่านั้น'}</p>
