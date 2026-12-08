@@ -1784,7 +1784,12 @@ function SellStatus({ req, compact = false, hideDone = false, payTo = '', estThb
             ❗ ร้านยังไม่พบเหรียญเข้าไอดีร้าน · โอนเหรียญในเกมให้เสร็จก่อน แล้วกดยืนยันอีกครั้ง
           </div>)}
         {payLine}
-        {hasNightResume && <NightCutoffBanner start={nightStart} end={nightEnd} style={{ marginTop: 10 }} />}
+        {hasNightResume && (
+          <div style={{ marginTop: 10, padding: '7px 10px', borderRadius: 10, border: '1.5px solid #f59e0b',
+            background: 'rgba(245,158,11,.18)', color: '#f59e0b', font: '700 13px/1.4 Prompt,sans-serif' }}>
+            🌙 นอกรอบโอน · รายการนี้จะได้รับเงินรอบเช้า {nightEnd} น.
+          </div>
+        )}
         <div style={{ marginTop: 10, font: '700 13.5px/1.4 Prompt,sans-serif', color: 'var(--ink)' }}>
           1. คัดลอกไอดีร้าน แล้วเข้าเกมโอน <b style={{ color: 'var(--gold)' }}>{coinsText}</b>
         </div>
@@ -2220,8 +2225,6 @@ export function SellPage() {
   const nightMode = !!(info?.open && info?.night_mode);
   const nightStart = info?.night_start || '03:00';
   const nightEnd = info?.night_end || '09:00';
-  const [askNightSubmit, setAskNightSubmit] = useState(false);
-  useEffect(() => { setAskNightSubmit(false); }, [game, gameId, coins, nightMode]);
 
   const pickImage = async (e) => {
     const f = e.target.files && e.target.files[0];
@@ -2253,7 +2256,6 @@ export function SellPage() {
           at: Date.now(),
         });
         rememberSellId(game, gameId);
-        setAskNightSubmit(false);
         setDone(d);
       }
       else if (d.status === 'need_kyc') { setInfo((i) => ({ ...i, registered: false })); setReviewing(false); }
@@ -2739,30 +2741,9 @@ export function SellPage() {
                   ...kycErrors].filter(Boolean);
                 return miss.length ? <div className="bs-alert bad" style={{ marginTop: 12 }}>⚠️ ยังขาด: {miss.join(' · ')}</div> : null;
               })()}
-              {!askNightSubmit ? (
-                <button type="button" className="bs-btn primary" style={{ marginTop: 14 }} disabled={!ready}
-                  onClick={() => {
-                    if (needKyc && needFields) setReviewing(true);
-                    else if (nightMode && !regOnly) setAskNightSubmit(true);
-                    else submit();
-                  }}>
-                  {busy ? 'กำลังส่ง...' : checking ? 'กำลังตรวจไอดี...' : needKyc ? (needFields ? 'ถัดไป: ตรวจทานข้อมูล' : '📝 ลงทะเบียนผู้ฝากขาย') : 'ยืนยัน'}</button>
-              ) : (
-                <div style={{ marginTop: 14, padding: '14px', borderRadius: 14, border: '2px solid #f59e0b',
-                  background: 'linear-gradient(135deg, rgba(245,158,11,.18), rgba(234,88,12,.10))' }}>
-                  <div style={{ font: '800 15px/1.4 Prompt,sans-serif', color: '#f59e0b' }}>
-                    🌙 รายการนี้จะได้รับเงินรอบเช้า {nightEnd} น.
-                  </div>
-                  <div style={{ marginTop: 4, fontSize: 13.5, color: 'var(--ink)', lineHeight: 1.45 }}>
-                    ขณะนี้อยู่ในช่วงนอกรอบโอน ({nightStart} – {nightEnd} น.) ร้านจะเริ่มโอนเงินให้ตามคิวตั้งแต่เวลา <b>{nightEnd} น.</b> เป็นต้นไป · ยืนยันส่งคำขอฝากขายหรือไม่?
-                  </div>
-                  <div style={{ display: 'grid', gridTemplateColumns: '1fr 1.6fr', gap: 8, marginTop: 12 }}>
-                    <button type="button" className="bs-btn ghost" disabled={busy} style={{ padding: '10px 8px', fontSize: 14 }} onClick={() => setAskNightSubmit(false)}>ยกเลิก</button>
-                    <button type="button" className="bs-btn primary" disabled={busy} style={{ padding: '10px 8px', fontSize: 14 }} onClick={submit}>
-                      {busy ? 'กำลังส่ง...' : `✅ ยืนยัน (รับเงิน ${nightEnd} น.)`}</button>
-                  </div>
-                </div>
-              )}
+              <button type="button" className="bs-btn primary" style={{ marginTop: 14 }} disabled={!ready}
+                onClick={() => (needKyc && needFields ? setReviewing(true) : submit())}>
+                {busy ? 'กำลังส่ง...' : checking ? 'กำลังตรวจไอดี...' : needKyc ? (needFields ? 'ถัดไป: ตรวจทานข้อมูล' : '📝 ลงทะเบียนผู้ฝากขาย') : (nightMode ? `ยืนยัน (รับเงินรอบเช้า ${nightEnd} น.)` : 'ยืนยัน')}</button>
               <p className="bs-sub" style={{ marginTop: 10, textAlign: 'center' }}>{regOnly
                 ? 'ลงทะเบียนครั้งแรก แล้วทักแชทร้านเพื่อยืนยัน · ยังไม่ต้องโอนเหรียญ'
                 : 'กดยืนยัน → โอนเหรียญเข้าไอดีร้าน → กด "ส่งเหรียญเรียบร้อยแล้ว กดยืนยัน" · ร้านโอนเงินทดรองเข้าบัญชีที่ลงทะเบียนไว้เท่านั้น'}</p>
