@@ -373,16 +373,45 @@ function OrderBox({ pending, visible = true, fallbackAt = 0, review = false }) {
   );
 }
 
-// 4 ธ.ค. ร้านสั่ง: หน้า "รอตรวจสอบ" (เติมครั้งแรก/ยังไม่ผูกบัญชี) รวมกล่องข้อความ+ปุ่มคัดลอกไว้กับปุ่ม LINE/Messenger แบบฝั่งฝากขาย
-function FirstReviewBox({ pending, verify = null, onState = null }) {
-  const [copied, setCopied] = useState(false);
-  const msg = `ยืนยันตัวตนเติมครั้งแรก ออเดอร์ #${pending.id} ไอดี ${pending.gameId}`;
+// 13 ธ.ค. ร้านสั่ง: ป้ายเตือนลูกค้าใหม่ฝั่งเติมเหรียญช่วงดึก (03:00–09:00 น.) ดีไซน์เดียวกับฝั่งฝากขาย
+function NewCustomerNightBanner({ start = '03:00', end = '09:00', style = {} }) {
   return (
-    <div className="bs-alert warn" style={{ border: '2px solid var(--warn)' }}>
-      <b style={{ display: 'block', font: '800 16px/1.35 Prompt,sans-serif' }}>📩 ได้รับเงินแล้ว · ติดต่อแอดมินเพื่อรับเหรียญ</b>
-      <div style={{ marginTop: 8, padding: '9px 11px', borderRadius: 10, border: '1px solid var(--bad-line)', background: 'var(--bad-bg)', color: 'var(--bad)', font: '700 13px/1.45 Prompt,sans-serif' }}>
-        ⚠️ เติมครั้งแรกต้องยืนยันตัวตน (ทำครั้งเดียว)<br />ต้องทักแชทส่งรหัสให้แอดมินก่อน ร้านถึงจะส่งเหรียญให้ครับ
+    <div role="alert" style={{
+      padding: '12px 14px', borderRadius: 14,
+      border: '2px solid #f59e0b',
+      background: 'linear-gradient(135deg, rgba(245,158,11,.20), rgba(234,88,12,.14))',
+      color: 'var(--ink)', lineHeight: 1.5, ...style,
+    }}>
+      <div style={{ font: '800 14.5px/1.35 Prompt,sans-serif', color: '#f59e0b' }}>
+        🌙 แจ้งเวลาอนุมัติลูกค้าใหม่ ({start} – {end} น.)
       </div>
+      <div style={{ marginTop: 4, fontSize: 13.5 }}>
+        ออเดอร์ลูกค้าใหม่ที่เติมช่วงนี้จะได้รับอนุมัติตอน <b>{end} น.</b> ครับ
+      </div>
+      <div style={{ marginTop: 4, fontSize: 12.5, opacity: 0.92 }}>
+        ✅ <i>หลังจากอนุมัติครั้งแรกแล้ว ครั้งต่อไปเติมเข้าออโต้ทันที 24 ชม. ไม่ติดอนุมัติอีกครับ</i>
+      </div>
+    </div>
+  );
+}
+
+// 4 ธ.ค. ร้านสั่ง: หน้า "รอตรวจสอบ" (เติมครั้งแรก/ยังไม่ผูกบัญชี) รวมกล่องข้อความ+ปุ่มคัดลอกไว้กับปุ่ม LINE/Messenger แบบฝั่งฝากขาย
+// 13 ธ.ค. ร้านสั่ง: ถ้าติดรอตรวจช่วงดึก (มี approve_resume_at) → แจ้งรอบเช้า 09:00 น. + นับถอยหลัง + ซ่อนปุ่มทักจนเลย 09:10 น.
+function FirstReviewBox({ pending, verify = null, onState = null, nightApprove = null }) {
+  const [copied, setCopied] = useState(false);
+  const [, setTick] = useState(0);
+  const resumeIso = nightApprove?.resumeAt || null;
+  const resumeMs = resumeIso ? Date.parse(resumeIso) : NaN;
+  const hasNightResume = Number.isFinite(resumeMs);
+  useEffect(() => {
+    if (!hasNightResume) return undefined;
+    const t = setInterval(() => setTick((n) => n + 1), 1000);
+    return () => clearInterval(t);
+  }, [hasNightResume]);
+
+  const msg = `ยืนยันตัวตนเติมครั้งแรก ออเดอร์ #${pending.id} ไอดี ${pending.gameId}`;
+  const chatBlock = (
+    <>
       <div style={{ marginTop: 10, fontWeight: 700, fontSize: 13 }}>1. กดคัดลอกข้อความนี้</div>
       <div style={{ display: 'flex', gap: 8, alignItems: 'center', marginTop: 6, padding: '10px 12px', borderRadius: 10,
         background: 'rgba(0,0,0,.25)', border: '1px dashed currentColor' }}>
@@ -398,6 +427,71 @@ function FirstReviewBox({ pending, verify = null, onState = null }) {
           Messenger<span className="bs-badge" style={{ marginLeft: 6, background: '#fff', whiteSpace: 'nowrap', flex: 'none', padding: '4px 7px' }}>เร็วสุด</span>
         </a>
       </div>
+    </>
+  );
+
+  if (hasNightResume) {
+    const nowMs = Date.now();
+    const leftSec = Math.max(0, Math.ceil((resumeMs - nowMs) / 1000));
+    const hh = Math.floor(leftSec / 3600);
+    const mm = Math.floor((leftSec % 3600) / 60);
+    const ss = leftSec % 60;
+    const hhmmss = `${String(hh).padStart(2, '0')}:${String(mm).padStart(2, '0')}:${String(ss).padStart(2, '0')}`;
+    const nightLate = nowMs >= resumeMs + 10 * 60 * 1000;
+    const end = nightApprove?.end || '09:00';
+    return (
+      <div className="bs-alert warn" style={{
+        border: '2px solid #f59e0b',
+        background: 'linear-gradient(135deg, rgba(245,158,11,.18), rgba(234,88,12,.12))',
+        color: 'var(--ink)',
+      }}>
+        <b style={{ display: 'block', font: '800 15.5px/1.4 Prompt,sans-serif', color: '#f59e0b' }}>
+          🌙 ได้รับยอดเรียบร้อยแล้ว · รอแอดมินอนุมัติรอบเช้า {end} น.
+        </b>
+        <div style={{
+          marginTop: 10, padding: '10px 12px', borderRadius: 12,
+          background: 'rgba(0,0,0,.22)', border: '1px solid rgba(245,158,11,.45)',
+          textAlign: 'center',
+        }}>
+          {leftSec > 0 ? (
+            <>
+              <div style={{ fontSize: 12.5, opacity: 0.9 }}>นับถอยหลังสู่รอบอนุมัติ {end} น.</div>
+              <div style={{ font: '800 22px/1.3 Prompt,sans-serif', fontVariantNumeric: 'tabular-nums', color: '#fbbf24', marginTop: 2 }}>
+                อีก {hhmmss}
+              </div>
+            </>
+          ) : (
+            <div style={{ font: '700 13.5px/1.45 Prompt,sans-serif', color: '#fbbf24' }}>
+              ⏱️ ถึงเวลารอบเช้า {end} น. แล้ว · แอดมินกำลังทยอยอนุมัติตามคิวครับ
+            </div>
+          )}
+        </div>
+        <div style={{ marginTop: 10, fontSize: 13, lineHeight: 1.5 }}>
+          ✅ <i>หลังจากอนุมัติครั้งนี้แล้ว ครั้งต่อไปเติมเข้าออโต้ทันทีครับ</i>
+        </div>
+        <div className="bs-cap" style={{ marginTop: 6, lineHeight: 1.5 }}>
+          ไม่ต้องโอนหรืออัปสลิปซ้ำ · เมื่อแอดมินอนุมัติ บอทจะส่งเหรียญเข้าไอดีให้อัตโนมัติทันที
+        </div>
+        {nightLate && (
+          <div style={{ marginTop: 12, paddingTop: 10, borderTop: '1px dashed rgba(245,158,11,.45)' }}>
+            <div style={{ fontWeight: 700, fontSize: 13, color: '#f59e0b' }}>
+              ⏰ เลยเวลา {end} น. เกิน 10 นาทีแล้วยังไม่ได้รับเหรียญ? ทักแอดมินได้เลย
+            </div>
+            {chatBlock}
+          </div>
+        )}
+        {verify && onState && <VerifyBox pending={pending} verify={verify} onState={onState} />}
+      </div>
+    );
+  }
+
+  return (
+    <div className="bs-alert warn" style={{ border: '2px solid var(--warn)' }}>
+      <b style={{ display: 'block', font: '800 16px/1.35 Prompt,sans-serif' }}>📩 ได้รับเงินแล้ว · ติดต่อแอดมินเพื่อรับเหรียญ</b>
+      <div style={{ marginTop: 8, padding: '9px 11px', borderRadius: 10, border: '1px solid var(--bad-line)', background: 'var(--bad-bg)', color: 'var(--bad)', font: '700 13px/1.45 Prompt,sans-serif' }}>
+        ⚠️ เติมครั้งแรกต้องยืนยันตัวตน (ทำครั้งเดียว)<br />ต้องทักแชทส่งรหัสให้แอดมินก่อน ร้านถึงจะส่งเหรียญให้ครับ
+      </div>
+      {chatBlock}
       <div className="bs-cap" style={{ marginTop: 10, lineHeight: 1.5 }}>
         ไม่ต้องโอนหรืออัปสลิปซ้ำ · หลังแอดมินยืนยันจะได้รับเหรียญทันที<br />(ครั้งต่อไปจากบัญชีเดิม เหรียญเข้าอัตโนมัติ)
       </div>
@@ -1029,6 +1123,11 @@ function BankPromptPayCard({ pending, onDone, onCancel }) {
   const [status, setStatus] = useState('idle');
   const [bonus, setBonus] = useState(0);
   const [verify, setVerify] = useState(null);
+  const [nightApprove, setNightApprove] = useState(() => (
+    pending.night_mode && pending.approve_resume_at
+      ? { resumeAt: pending.approve_resume_at, start: pending.night_start || '03:00', end: pending.night_end || '09:00' }
+      : null
+  ));
   // กดคัดลอกบันทึกแล้ว → ค่อยโชว์ QR (เบลอไว้ก่อน ร้านสั่ง 18 พ.ย.) + ปุ่มบันทึกภาพ QR · จำต่อออเดอร์ (รีเฟรชไม่ต้องกดใหม่)
   const copiedKey = `bossstore_copied_${pending.id}`;
   const [noteCopied, setNoteCopiedRaw] = useState(() => {
@@ -1107,7 +1206,12 @@ function BankPromptPayCard({ pending, onDone, onCancel }) {
           return true;
         }
         if (d.status === 'paid') setStatus('paid'); // ถามต่อจนบอทส่งเหรียญเสร็จ
-        if (d.status === 'review') setStatus((s) => (s === 'checking' ? s : 'review'));
+        if (d.status === 'review') {
+          setStatus((s) => (s === 'checking' ? s : 'review'));
+          setNightApprove(d.approve_resume_at
+            ? { resumeAt: d.approve_resume_at, start: d.night_start || '03:00', end: d.night_end || '09:00' }
+            : null);
+        }
         setVerify(d.status === 'review' && d.verify ? d.verify : null); // ร้านกด 📎 ขอสลิปยืนยัน 0.10 บาท
         // บอทกำลังรอธนาคารยืนยันสลิป (ตรวจซ้ำเองทุกไม่กี่นาที)
         if (d.status === 'checking') setStatus((s) => (s === 'checking' ? s : 'bankwait'));
@@ -1142,6 +1246,9 @@ function BankPromptPayCard({ pending, onDone, onCancel }) {
       } else if (d.status === 'review') {
         setStatus('review');
         setMsgBad(false);
+        if (d.approve_resume_at) {
+          setNightApprove({ resumeAt: d.approve_resume_at, start: d.night_start || '03:00', end: d.night_end || '09:00' });
+        }
       } else if (d.status === 'waiting') {
         setStatus('bankwait');
         setMsgBad(false);
@@ -1213,7 +1320,9 @@ function BankPromptPayCard({ pending, onDone, onCancel }) {
           {paid ? 'กำลังส่งเหรียญ' : review ? 'รอตรวจสอบ' : 'สแกนจ่าย'}
         </h1>
         {review && !bankwait && (
-          <span className="bs-badge" style={{ marginLeft: 8, background: 'var(--warn-bg)', color: 'var(--warn)', borderColor: 'color-mix(in srgb,var(--warn) 40%,transparent)' }}>ต้องทักแอดมิน</span>
+          <span className="bs-badge" style={{ marginLeft: 8, background: 'var(--warn-bg)', color: 'var(--warn)', borderColor: 'color-mix(in srgb,var(--warn) 40%,transparent)' }}>
+            {nightApprove ? `🌙 รอบเช้า ${nightApprove.end || '09:00'} น.` : 'ต้องทักแอดมิน'}
+          </span>
         )}
       </div>
       {review && !bankwait ? (
@@ -1272,7 +1381,7 @@ function BankPromptPayCard({ pending, onDone, onCancel }) {
             <span>{t('sendingCoins')}</span>
           </div>
         ) : review && !bankwait ? (
-          <FirstReviewBox pending={pending} verify={verify} onState={setVerify} />
+          <FirstReviewBox pending={pending} verify={verify} onState={setVerify} nightApprove={nightApprove} />
         ) : review ? (
           <div className="bs-alert warn" style={{ display: 'flex', gap: 8 }}>
             <Loader2 className="w-5 h-5 shrink-0 bs-spin" />
@@ -1340,7 +1449,9 @@ function BankPromptPayCard({ pending, onDone, onCancel }) {
         {paid || review ? (
           <>
             {/* 20 พ.ย. ร้านสั่ง: เอาปุ่มกลับหน้าแรกออก (ลูกค้ากดแล้วหลุดจากออเดอร์ที่รอตรวจ) */}
-            <span>ติดปัญหาเรื่องเหรียญ แจ้งเพจพร้อมรหัสด้านบน</span>
+            <span>{review && !bankwait && nightApprove
+              ? `หน้านี้จะอัปเดตอัตโนมัติเมื่อแอดมินอนุมัติรอบเช้า ${nightApprove.end || '09:00'} น.`
+              : 'ติดปัญหาเรื่องเหรียญ แจ้งเพจพร้อมรหัสด้านบน'}</span>
           </>
         ) : (
           <>
@@ -1363,6 +1474,11 @@ function TrueMoneyCard({ pending, onDone, onCancel }) {
   const [otp, setOtp] = useState('');
   const [otpMsg, setOtpMsg] = useState('');
   const [otpBusy, setOtpBusy] = useState(false);
+  const [nightApprove, setNightApprove] = useState(() => (
+    pending.night_mode && pending.approve_resume_at
+      ? { resumeAt: pending.approve_resume_at, start: pending.night_start || '03:00', end: pending.night_end || '09:00' }
+      : null
+  ));
 
   const otpCall = async (action) => {
     setOtpBusy(true);
@@ -1404,6 +1520,9 @@ function TrueMoneyCard({ pending, onDone, onCancel }) {
         else if (d.status === 'review') { // จ่ายแล้ว รอยืนยัน → ถามต่อจนส่งจริง
           setStatus('review');
           setOtpInfo(d.otp ? { phone: d.phone } : null);
+          setNightApprove(d.approve_resume_at
+            ? { resumeAt: d.approve_resume_at, start: d.night_start || '03:00', end: d.night_end || '09:00' }
+            : null);
         }
       } catch {}
       return false;
@@ -1419,7 +1538,9 @@ function TrueMoneyCard({ pending, onDone, onCancel }) {
       <div className="bs-row" style={{ marginBottom: 12, alignItems: 'center', justifyContent: 'space-between' }}>
         <h1 className="bs-h1" style={{ fontSize: 28 }}>{paid ? 'กำลังส่งเหรียญ' : showFirstReview || review ? 'รอตรวจสอบ' : 'โอนทรูมันนี่'}</h1>
         {showFirstReview && (
-          <span className="bs-badge" style={{ marginLeft: 8, background: 'var(--warn-bg)', color: 'var(--warn)', borderColor: 'color-mix(in srgb,var(--warn) 40%,transparent)' }}>ต้องทักแอดมิน</span>
+          <span className="bs-badge" style={{ marginLeft: 8, background: 'var(--warn-bg)', color: 'var(--warn)', borderColor: 'color-mix(in srgb,var(--warn) 40%,transparent)' }}>
+            {nightApprove ? `🌙 รอบเช้า ${nightApprove.end || '09:00'} น.` : 'ต้องทักแอดมิน'}
+          </span>
         )}
       </div>
       {showFirstReview ? (
@@ -1476,14 +1597,18 @@ function TrueMoneyCard({ pending, onDone, onCancel }) {
             </button>
           </div>
         ) : showFirstReview ? (
-          <FirstReviewBox pending={pending} />
+          <FirstReviewBox pending={pending} nightApprove={nightApprove} />
         ) : (
           <>
             {isNewTmn && (
-              <div className="bs-alert warn" style={{ fontSize: 12.5, marginBottom: 12 }}>
-                <b>📌 ไอดีนี้เติมครั้งแรก (ยืนยันตัวตนครั้งเดียว)</b><br />
-                โอนเงินในแอป TrueMoney เสร็จแล้ว <b>กรุณากลับมาหน้านี้เพื่อทักแอดมินรับเหรียญ</b> (ครั้งต่อไปจากเบอร์เดิม เหรียญเข้าอัตโนมัติ)
-              </div>
+              pending.night_mode ? (
+                <NewCustomerNightBanner start={pending.night_start || '03:00'} end={pending.night_end || '09:00'} style={{ marginBottom: 12 }} />
+              ) : (
+                <div className="bs-alert warn" style={{ fontSize: 12.5, marginBottom: 12 }}>
+                  <b>📌 ไอดีนี้เติมครั้งแรก (ยืนยันตัวตนครั้งเดียว)</b><br />
+                  โอนเงินในแอป TrueMoney เสร็จแล้ว <b>กรุณากลับมาหน้านี้เพื่อทักแอดมินรับเหรียญ</b> (ครั้งต่อไปจากเบอร์เดิม เหรียญเข้าอัตโนมัติ)
+                </div>
+              )
             )}
             <ol className="bs-steps">
               <li><i>1</i><span>กดปุ่มด้านล่าง เปิดแอปทรูมันนี่ (ยอดและข้อความกรอกไว้ให้แล้ว)</span></li>
@@ -1509,7 +1634,9 @@ function TrueMoneyCard({ pending, onDone, onCancel }) {
       <div className="bs-row" style={{ marginTop: 14, borderTop: '1px solid var(--line)', paddingTop: 12 }}>
         {paid || review ? (
           <>
-            <span>ติดปัญหาเรื่องเหรียญ แจ้งเพจพร้อมรหัสด้านบน</span>
+            <span>{showFirstReview && nightApprove
+              ? `หน้านี้จะอัปเดตอัตโนมัติเมื่อแอดมินอนุมัติรอบเช้า ${nightApprove.end || '09:00'} น.`
+              : 'ติดปัญหาเรื่องเหรียญ แจ้งเพจพร้อมรหัสด้านบน'}</span>
           </>
         ) : (
           <>
@@ -2949,11 +3076,27 @@ export default function App() {
     let alive = true;
     const t = setTimeout(() => {
       setIdCheck({ key, status: 'checking' });
-      lookupPlayer(game, gameId).then((d) => { if (alive) setIdCheck({ key, status: d.status, vip: d.vip, vipMin: d.vip_min }); });
+      lookupPlayer(game, gameId).then((d) => {
+        if (alive) {
+          setIdCheck({
+            key, status: d.status, vip: d.vip, vipMin: d.vip_min,
+            isNewCustomer: d.is_new_customer === true,
+            nightMode: d.night_mode === true,
+            approveResumeAt: d.approve_resume_at || null,
+            nightStart: d.night_start || '03:00',
+            nightEnd: d.night_end || '09:00',
+          });
+        }
+      });
     }, 1000);
     return () => { alive = false; clearTimeout(t); };
   }, [game, gameId]);
-  const idState = idCheck.key === `${game}:${gameId}` ? idCheck.status : '';
+  const idMatched = idCheck.key === `${game}:${gameId}`;
+  const idState = idMatched ? idCheck.status : '';
+  const showNewNightBanner = idMatched && idCheck.nightMode === true && idCheck.isNewCustomer === true
+    && idState !== 'not_found' && idState !== 'low_vip';
+  const nightStartBuy = idCheck.nightStart || '03:00';
+  const nightEndBuy = idCheck.nightEnd || '09:00';
   // 28 พ.ย. ร้านสั่ง: Royal ปรับใหม่ VIP5 ขึ้นไปถึงซื้อขายเหรียญได้ → VIP ต่ำ บล็อก (อ่านเลขไม่ออก = ผ่าน)
   const lowVipText = (vip, need) => `ไอดีนี้ VIP ${vip ?? '-'} · เกม Royal ต้อง VIP ${need || 5} ขึ้นไปจึงจะรับเหรียญได้`;
 
@@ -2965,10 +3108,25 @@ export default function App() {
     }
     let alive = true;
     let timer;
+    const key = `${game}:${gameId}`;
     setPlayerCheck({ status: 'checking' });
     // 21 พ.ย. ร้านแจ้ง "บางทีรูปไม่ขึ้น": ร้านไม่ว่าง/ถามไม่ได้ → ลองใหม่อีก 2 ครั้ง (ห่าง 3 วิ) ก่อนยอมข้าม
     const attempt = (left) => lookupPlayer(game, gameId).then((d) => {
       if (!alive) return;
+      if (typeof d.is_new_customer === 'boolean' || typeof d.night_mode === 'boolean') {
+        setIdCheck((prev) => ({
+          ...(prev.key === key ? prev : {}),
+          key,
+          status: d.status,
+          vip: d.vip,
+          vipMin: d.vip_min,
+          isNewCustomer: d.is_new_customer === true,
+          nightMode: d.night_mode === true,
+          approveResumeAt: d.approve_resume_at || null,
+          nightStart: d.night_start || '03:00',
+          nightEnd: d.night_end || '09:00',
+        }));
+      }
       if (d.status === 'found' && d.image) setPlayerCheck({ status: 'found', image: d.image });
       else if (d.status === 'not_found') setPlayerCheck({ status: 'not_found' });
       else if (d.status === 'low_vip') setPlayerCheck({ status: 'low_vip', image: d.image, vip: d.vip, vipMin: d.vip_min });
@@ -3267,6 +3425,16 @@ export default function App() {
               </div>
             )}
 
+            {showNewNightBanner && (
+              <div style={{
+                marginTop: 12, padding: '8px 12px', borderRadius: 10,
+                border: '1.5px solid #f59e0b', background: 'rgba(245,158,11,.14)',
+                color: 'var(--ink)', fontSize: 12.5, lineHeight: 1.45,
+              }}>
+                🌙 <b>ลูกค้าใหม่ช่วง {nightStartBuy} – {nightEndBuy} น.</b> จะได้รับอนุมัติตอน <b>{nightEndBuy} น.</b> (ครั้งต่อไปเข้าออโต้ทันที 24 ชม.)
+              </div>
+            )}
+
             <div style={{ marginTop: 16, display: 'grid', gap: 8 }}>
               {['not_found', 'low_vip'].includes(playerCheck.status) ? (
                 <button type="button" onClick={() => setConfirming(false)} autoFocus className="bs-btn primary">{t('edit')}</button>
@@ -3472,6 +3640,10 @@ export default function App() {
           <div className="bs-alert warn" style={{ textAlign: 'center' }}>ขออภัย ตอนนี้ปิดรับออเดอร์ทุกเกมชั่วคราว</div>
         ) : !methodOpen && (
           <div className="bs-alert warn" style={{ textAlign: 'center' }}>ขออภัย ช่องทางชำระเงินปิดปรับปรุงชั่วคราว กรุณาลองใหม่ภายหลัง</div>
+        )}
+
+        {showNewNightBanner && !offline && gameOpen && methodOpen && (
+          <NewCustomerNightBanner start={nightStartBuy} end={nightEndBuy} />
         )}
 
         <button type="submit" disabled={loading || offline || !gameOpen || !methodOpen}
