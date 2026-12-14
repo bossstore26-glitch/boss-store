@@ -518,7 +518,16 @@ function DeliveredPopup({ pending, onOk, bonus = 0 }) {
           เข้า {gameOf(pending.game).name} ไอดี <b className="bs-ink">{pending.gameId}</b> แล้ว
           <br />เข้าเกมตรวจกล่องของขวัญได้เลย ขอบคุณที่ใช้บริการ BOSS STORE
         </p>
-        <button type="button" autoFocus onClick={onOk} className="bs-btn primary" style={{ marginTop: 18 }}>
+        {/* 14 ธ.ค. ร้านสั่ง: เตือนลูกค้าให้เช็กเหรียญและทักแอดมินภายใน 5 นาทีหากเหรียญไม่เข้า */}
+        <div className="bs-alert warn" style={{ marginTop: 14, textAlign: 'center', fontSize: 13, lineHeight: 1.5 }}>
+          <b>⚠️ หากเหรียญไม่เข้า</b> กรุณาทักหาแอดมินเพื่อตรวจสอบ<b>ภายใน 5 นาที</b>
+          {pending.id ? <> (รหัส <b>#{pending.id}</b>)</> : null}
+          <div style={{ display: 'flex', gap: 8, marginTop: 8 }}>
+            <a className="bs-btn" style={{ flex: 1, padding: '8px 10px', fontSize: 13, background: '#06C755', color: '#fff' }} href={LINE_OA_URL} target="_blank" rel="noopener noreferrer">LINE</a>
+            <a className="bs-btn" style={{ flex: 1, padding: '8px 10px', fontSize: 13, background: '#0084FF', color: '#fff' }} href={MESSENGER_URL} target="_blank" rel="noopener noreferrer">Messenger</a>
+          </div>
+        </div>
+        <button type="button" autoFocus onClick={onOk} className="bs-btn primary" style={{ marginTop: 14 }}>
           ตกลง
         </button>
       </div>
