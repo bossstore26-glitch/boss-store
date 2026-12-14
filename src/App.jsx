@@ -633,7 +633,32 @@ function PaymentCard({ pending, onDone, onCancel }) {
 
 // ย่อภาพสลิปก่อนส่ง (ยาวสุด 1600px JPEG) ให้อัปโหลดเร็วและไม่เกินขนาดที่ server รับ
 // QR บนสลิปยังอ่านได้ชัด (สลิปจากแอปธนาคารปกติสูงไม่เกิน ~2000px)
+// 14 ธ.ค. (#3DXFAG): รอ img.decode() ก่อนวาดลง canvas และเช็กว่าภาพไม่กลายเป็นสีขาวล้วน (บั๊กเบราว์เซอร์ในแอป)
+// ถ้า canvas ออกมาขาวล้วนและไฟล์ต้นฉบับเป็น JPG/PNG/WebP ≤ 2.5MB → ส่งไฟล์ต้นฉบับตรงๆ แทนทันที
+function fileToRawDataUrl(file) {
+  return new Promise((resolve, reject) => {
+    const r = new FileReader();
+    r.onload = () => resolve(String(r.result || ''));
+    r.onerror = reject;
+    r.readAsDataURL(file);
+  });
+}
+
+function isCanvasBlankWhite(ctx, w, h) {
+  try {
+    const d = ctx.getImageData(0, 0, w, h).data;
+    const step = Math.max(4, Math.floor((w * h) / 400) * 4);
+    for (let i = 0; i < d.length; i += step) {
+      if (d[i] < 250 || d[i + 1] < 250 || d[i + 2] < 250) return false;
+    }
+    return true;
+  } catch {
+    return false;
+  }
+}
+
 export async function slipToDataUrl(file) {
+  const canRawFallback = file && file.size > 0 && file.size <= 2_500_000 && /^image\/(jpeg|png|webp)$/i.test(file.type || '');
   const url = URL.createObjectURL(file);
   try {
     const img = await new Promise((resolve, reject) => {
@@ -642,15 +667,30 @@ export async function slipToDataUrl(file) {
       i.onerror = reject;
       i.src = url;
     });
-    const scale = Math.min(1, 1600 / Math.max(img.width, img.height));
+    if (typeof img.decode === 'function') {
+      await img.decode().catch(() => {});
+    }
+    const w0 = img.naturalWidth || img.width;
+    const h0 = img.naturalHeight || img.height;
+    if (!w0 || !h0) {
+      if (canRawFallback) return await fileToRawDataUrl(file);
+      throw new Error('empty image');
+    }
+    const scale = Math.min(1, 1600 / Math.max(w0, h0));
     const canvas = document.createElement('canvas');
-    canvas.width = Math.round(img.width * scale);
-    canvas.height = Math.round(img.height * scale);
+    canvas.width = Math.round(w0 * scale);
+    canvas.height = Math.round(h0 * scale);
     const ctx = canvas.getContext('2d');
     ctx.fillStyle = '#ffffff';
     ctx.fillRect(0, 0, canvas.width, canvas.height);
     ctx.drawImage(img, 0, 0, canvas.width, canvas.height);
+    if (canRawFallback && isCanvasBlankWhite(ctx, canvas.width, canvas.height)) {
+      return await fileToRawDataUrl(file);
+    }
     return canvas.toDataURL('image/jpeg', 0.9);
+  } catch (err) {
+    if (canRawFallback) return await fileToRawDataUrl(file);
+    throw err;
   } finally {
     URL.revokeObjectURL(url);
   }
