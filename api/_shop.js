@@ -62,7 +62,14 @@ export async function shopStatus() {
       const royal = pick(d?.promo), siam = pick(d?.promo_siam);
       promo = royal || siam ? { royal, siam } : null;
       const notice = typeof d?.notice === 'string' ? d.notice.slice(0, 200) : ''; // ป้ายประกาศ (แผงควบคุม)
-      return { games, methods, promo, notice, known: true, offline: false, sell: d?.sell === true }; // 28 พ.ย. ปุ่มขายเหรียญ
+      const maint = d?.maint?.on && typeof d?.maint?.until_iso === 'string'
+        ? {
+            until: Number(d.maint.until) || 0,
+            untilIso: d.maint.until_iso.slice(0, 40),
+            text: typeof d.maint.text === 'string' ? d.maint.text.slice(0, 160) : '',
+          }
+        : null;
+      return { games, methods, promo, notice, known: true, offline: false, sell: d?.sell === true, maint }; // 28 พ.ย. ปุ่มขายเหรียญ · 15 ธ.ค. ปิดปรับปรุงนับถอยหลัง
     } catch {}
   }
   // ร้านติดต่อไม่ได้ → ปิดทุกอย่าง
@@ -92,6 +99,11 @@ export async function idStatus(game, gameId) {
     const d = await r.json();
     return {
       verified: !!d.verified, blocked: !!d.blocked,
+      isNewCustomer: typeof d.is_new_customer === 'boolean' ? d.is_new_customer : !d.verified,
+      nightMode: !!d.night_mode,
+      approveResumeAt: typeof d.approve_resume_at === 'string' && d.approve_resume_at.length <= 40 ? d.approve_resume_at : null,
+      nightStart: /^\d{2}:\d{2}$/.test(String(d.night_start ?? '')) ? String(d.night_start) : '03:00',
+      nightEnd: /^\d{2}:\d{2}$/.test(String(d.night_end ?? '')) ? String(d.night_end) : '09:00',
       lowVip: !!d.low_vip, vip: Number.isInteger(d.vip) ? d.vip : null, vipMin: Number.isInteger(d.vip_min) ? d.vip_min : 5,
     };
   } catch {
@@ -108,6 +120,9 @@ export const lowVipMessage = (info) =>
 export async function checkOpen(game, gameName, method) {
   const s = await shopStatus();
   if (s.offline) return { status: 503, body: { error: s.maintenance || OFFLINE_MESSAGE, offline: true } };
+  if (s.maint && s.maint.until * 1000 > Date.now()) {
+    return { status: 503, body: { error: `${s.maint.text || 'ร้านกำลังปิดปรับปรุงระบบชั่วคราว'} · ยังไม่มีการเรียกเก็บเงิน`, maint: s.maint } };
+  }
   if (!s.methods[method]) return { status: 409, body: { error: methodClosedMessage(method), closedMethod: method } };
   if (!s.games[game]) return { status: 409, body: { error: closedMessage(gameName), closed: game } };
   return null;
