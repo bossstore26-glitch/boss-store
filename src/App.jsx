@@ -373,6 +373,51 @@ function OrderBox({ pending, visible = true, fallbackAt = 0, review = false }) {
   );
 }
 
+// 15 ธ.ค. ร้านสั่ง: ปิดร้านชั่วคราว (ปิดปรับปรุง) พร้อมเวลานับถอยหลังบนหน้าเว็บ หมดเวลาเปิดเองอัตโนมัติ
+function MaintenanceCountdownCard({ maint, leftSec }) {
+  const hh = String(Math.floor(leftSec / 3600)).padStart(2, '0');
+  const mm = String(Math.floor((leftSec % 3600) / 60)).padStart(2, '0');
+  const ss = String(leftSec % 60).padStart(2, '0');
+  let openTimeText = '';
+  try {
+    const dt = new Date(maint.untilIso || maint.until * 1000);
+    if (!Number.isNaN(dt.getTime())) {
+      const th = new Intl.DateTimeFormat('th-TH', {
+        timeZone: 'Asia/Bangkok', hour: '2-digit', minute: '2-digit', hour12: false,
+      }).format(dt);
+      openTimeText = `คาดว่าจะเปิดให้บริการเวลา ${th} น.`;
+    }
+  } catch { /* ข้ามได้ */ }
+  return (
+    <div role="alert" style={{
+      padding: '16px 16px', borderRadius: 16,
+      border: '2px solid #f59e0b',
+      background: 'linear-gradient(135deg, rgba(245,158,11,.20), rgba(234,88,12,.14))',
+      color: 'var(--ink)', textAlign: 'center', lineHeight: 1.5,
+    }}>
+      <div style={{ font: '800 16px/1.35 Prompt,sans-serif', color: '#f59e0b' }}>
+        🛠️ ปิดปรับปรุงระบบชั่วคราว
+      </div>
+      <div style={{ marginTop: 4, fontSize: 13.5 }}>
+        {maint.text || 'ร้านกำลังปิดปรับปรุงระบบชั่วคราว'}
+      </div>
+      <div style={{
+        marginTop: 10, padding: '10px 12px', borderRadius: 12,
+        background: 'rgba(0,0,0,.22)', border: '1px solid rgba(245,158,11,.45)',
+      }}>
+        <div style={{ fontSize: 12, opacity: 0.9 }}>เปิดให้บริการอีกครั้งใน</div>
+        <div style={{ font: '800 28px/1.25 Prompt,sans-serif', fontVariantNumeric: 'tabular-nums', color: '#fbbf24', marginTop: 2 }}>
+          {hh}:{mm}:{ss}
+        </div>
+        {openTimeText && <div style={{ fontSize: 12, opacity: 0.88, marginTop: 2 }}>{openTimeText}</div>}
+      </div>
+      <div style={{ marginTop: 8, fontSize: 12, opacity: 0.85 }}>
+        ยังไม่มีการเรียกเก็บเงิน · หน้าเว็บจะเปิดรับออเดอร์ให้อัตโนมัติเมื่อครบเวลา
+      </div>
+    </div>
+  );
+}
+
 // 13 ธ.ค. ร้านสั่ง: ป้ายเตือนลูกค้าใหม่ฝั่งเติมเหรียญช่วงดึก (03:00–09:00 น.) ดีไซน์เดียวกับฝั่งฝากขาย
 function NewCustomerNightBanner({ start = '03:00', end = '09:00', style = {} }) {
   return (
@@ -3038,6 +3083,9 @@ export default function App() {
   const [notice, setNotice] = useState('');
   const [sellOpen, setSellOpen] = useState(false); // 28 พ.ย.: ปุ่มขายเหรียญ (ร้านเปิดที่คอมร้าน)
   const [maintenance, setMaintenance] = useState(null);
+  const [maintTimer, setMaintTimer] = useState(null); // 15 ธ.ค.: ปิดปรับปรุงชั่วคราวจากแผงควบคุมพร้อมเวลานับถอยหลัง
+  const [maintNow, setMaintNow] = useState(() => Date.now());
+  const reloadShopRef = useRef(null);
   // โหมดมืด/สว่าง (ร้านสั่ง 12 พ.ย.: เริ่มต้นโหมดมืด · จำค่าที่ลูกค้าเลือกไว้ในเครื่อง)
   const [theme, setTheme] = useState(() => {
     try {
@@ -3064,13 +3112,33 @@ export default function App() {
         setPromo(d.promo && (d.promo.royal || d.promo.siam) ? d.promo : null); // { royal, siam } เฉพาะเกมที่เปิดโปร
         setNotice(typeof d.notice === 'string' ? d.notice : '');
         setMaintenance(d.maintenance || null);
+        setMaintTimer(d.maint && (d.maint.untilIso || d.maint.until) ? d.maint : null);
         setSellOpen(d.sell === true);
       } catch {}
     };
+    reloadShopRef.current = load;
     load();
     const timer = setInterval(load, 30000);
     return () => { stopped = true; clearInterval(timer); };
   }, []);
+
+  const maintUntilMs = maintTimer ? (maintTimer.untilIso ? Date.parse(maintTimer.untilIso) : Number(maintTimer.until || 0) * 1000) : NaN;
+  const maintLeftSec = Number.isFinite(maintUntilMs) ? Math.max(0, Math.ceil((maintUntilMs - maintNow) / 1000)) : 0;
+  const maintActive = !offline && !!maintTimer && maintLeftSec > 0;
+  useEffect(() => {
+    if (!maintTimer) return undefined;
+    setMaintNow(Date.now());
+    const t = setInterval(() => setMaintNow(Date.now()), 1000);
+    return () => clearInterval(t);
+  }, [maintTimer]);
+  useEffect(() => {
+    // ครบเวลานับถอยหลัง → ถามสถานะร้านใหม่ทันทีให้เปิดรับออเดอร์อัตโนมัติ
+    if (maintTimer && maintLeftSec === 0 && reloadShopRef.current) {
+      const t = setTimeout(() => { reloadShopRef.current && reloadShopRef.current(); }, 1500);
+      return () => clearTimeout(t);
+    }
+    return undefined;
+  }, [maintTimer, maintLeftSec]);
 
   // เกมที่เลือกอยู่ถูกปิด → สลับไปเกมที่เปิดอยู่ให้เอง
   useEffect(() => {
@@ -3238,6 +3306,7 @@ export default function App() {
         setPending(data);
       } else {
         if (data.offline) setOffline(true);
+        if (data.maint) setMaintTimer(data.maint);
         if (data.closed) setOpenGames((prev) => ({ ...prev, [data.closed]: false }));
         if (data.closedMethod) setOpenMethods((prev) => ({ ...prev, [data.closedMethod]: false }));
         alert('เกิดข้อผิดพลาด: ' + (data.error || 'ไม่สามารถสร้างรายการชำระเงินได้'));
@@ -3518,6 +3587,9 @@ export default function App() {
       <p className="bs-sub">{t('sub')}</p>
 
       <form onSubmit={handleCheckout} style={{ marginTop: 18, display: 'grid', gap: 18 }}>
+        {/* 15 ธ.ค. ร้านสั่ง: ปิดปรับปรุงชั่วคราวจากแผงควบคุม ขึ้นการ์ดนับถอยหลังเด่นด้านบนสุด */}
+        {maintActive && <MaintenanceCountdownCard maint={maintTimer} leftSec={maintLeftSec} />}
+
         {/* เลือกเกม */}
         <div className="grid grid-cols-2 gap-2" role="radiogroup" aria-label="เลือกเกม">
           {GAME_KEYS.map((key) => {
@@ -3681,7 +3753,12 @@ export default function App() {
           })}
         </div>
 
-        {offline ? (
+        {maintActive ? (
+          <div className="bs-alert warn" style={{ textAlign: 'center' }}>
+            🛠️ {maintTimer.text || 'ร้านกำลังปิดปรับปรุงระบบชั่วคราว'} · เปิดในอีก{' '}
+            <b>{`${String(Math.floor(maintLeftSec / 3600)).padStart(2, '0')}:${String(Math.floor((maintLeftSec % 3600) / 60)).padStart(2, '0')}:${String(maintLeftSec % 60).padStart(2, '0')}`}</b>
+          </div>
+        ) : offline ? (
           <div className="bs-alert warn" style={{ textAlign: 'center' }}>
             {maintenance || 'ขออภัย ระบบเติมเหรียญปิดชั่วคราว (กำลังแก้ไข) กรุณาลองใหม่ภายหลัง ยังไม่มีการเรียกเก็บเงิน'}
           </div>
@@ -3691,17 +3768,19 @@ export default function App() {
           <div className="bs-alert warn" style={{ textAlign: 'center' }}>ขออภัย ช่องทางชำระเงินปิดปรับปรุงชั่วคราว กรุณาลองใหม่ภายหลัง</div>
         )}
 
-        {showNewNightBanner && !offline && gameOpen && methodOpen && (
+        {showNewNightBanner && !maintActive && !offline && gameOpen && methodOpen && (
           <NewCustomerNightBanner start={nightStartBuy} end={nightEndBuy} />
         )}
 
-        <button type="submit" disabled={loading || offline || !gameOpen || !methodOpen}
+        <button type="submit" disabled={loading || maintActive || offline || !gameOpen || !methodOpen}
                 className={`bs-btn primary ${method === 'promptpay' ? 'pp' : ''}`}>
-          {loading
-            ? (method === 'truemoney' ? t('creatingLink') : t('creatingQr'))
-            : method === 'truemoney'
-              ? `${t('payTmnBtn')}${chipsAmount ? ` (${baht.toLocaleString()} ${t('baht')})` : ''}`
-              : `${t('createQrBtn')}${chipsAmount ? ` (${baht.toLocaleString()} ${t('baht')})` : ''}`}
+          {maintActive
+            ? `🛠️ ปิดปรับปรุงชั่วคราว (${String(Math.floor(maintLeftSec / 3600)).padStart(2, '0')}:${String(Math.floor((maintLeftSec % 3600) / 60)).padStart(2, '0')}:${String(maintLeftSec % 60).padStart(2, '0')})`
+            : loading
+              ? (method === 'truemoney' ? t('creatingLink') : t('creatingQr'))
+              : method === 'truemoney'
+                ? `${t('payTmnBtn')}${chipsAmount ? ` (${baht.toLocaleString()} ${t('baht')})` : ''}`
+                : `${t('createQrBtn')}${chipsAmount ? ` (${baht.toLocaleString()} ${t('baht')})` : ''}`}
         </button>
       </form>
 
