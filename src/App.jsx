@@ -454,7 +454,8 @@ function FirstReviewBox({ pending, verify = null, onState = null, nightApprove =
     return () => clearInterval(t);
   }, [hasNightResume]);
 
-  const msg = `ยืนยันตัวตนเติมครั้งแรก ออเดอร์ #${pending.id} ไอดี ${pending.gameId}`;
+  // 16 ธ.ค. ร้านสั่ง: ข้อความเดียวกันทั้งฝั่งเติม/ฝากขาย
+  const msg = `คัดลอกข้อความนี้ส่งให้แอดมินเพื่อยืนยันตัวตนเติมหรือขายครั้งแรก ออเดอร์ #${pending.id} ไอดี ${pending.gameId}`;
   const chatBlock = (
     <>
       <div style={{ marginTop: 10, fontWeight: 700, fontSize: 13 }}>1. กดคัดลอกข้อความนี้</div>
@@ -2726,7 +2727,8 @@ export function SellPage() {
               {/* 5 ธ.ค. ร้านสั่ง: เอาวงกลมหมุนออก (กันคนเข้าใจผิดว่านั่งรอเฉยๆ) + ใส่เอฟเฟกต์เด้งที่ปุ่มแชต + ย้ำว่าต้องทักแม้เพิ่งยืนยันฝั่งซื้อมาแล้ว */}
               {(() => {
                 const sid = verifyId && verifyId !== '-' ? verifyId : info?.seller_id;
-                const msg = `ยืนยันฝากขายครั้งแรก ไอดี ${gameId}${sid ? ` รหัส ${sid}` : ''}`;
+                // 16 ธ.ค. ร้านสั่ง: ข้อความเดียวกับฝั่งเติม (ฝากขายยังไม่มีเลขออเดอร์ → ใช้รหัสผู้ฝากขาย)
+                const msg = `คัดลอกข้อความนี้ส่งให้แอดมินเพื่อยืนยันตัวตนเติมหรือขายครั้งแรก${sid ? ` ออเดอร์ ${sid}` : ''} ไอดี ${gameId}`;
                 return (
                   <div className="bs-alert warn" style={{ border: '2px solid var(--warn)' }}>
                     <b style={{ font: '800 17px/1.4 Prompt,sans-serif' }}>📩 ฝากขายครั้งแรก · ต้องทักแอดมินก่อน</b>
