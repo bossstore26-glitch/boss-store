@@ -1,7 +1,7 @@
 // หน้านโยบายความเป็นส่วนตัว (ใช้ยื่น Meta App Review) เปิดที่ /?privacy
 import React from 'react';
 
-const UPDATED = '5 December 2026';
+const UPDATED = '16 December 2026';
 
 function Section({ title, children }) {
   return (
@@ -47,19 +47,15 @@ export default function Privacy() {
           </ul>
         </Section>
 
-        <Section title="4. Automated replies on Messenger (AI)">
-          <p>Messages sent to our Facebook Page may be answered by an automated assistant. To write a reply,
-            the text of your message, recent conversation history and your order status are sent to our AI
-            service provider. Phone numbers and bank account numbers are removed before sending.
-            The assistant can only read order status; it cannot send coins, issue refunds or change any data.
-            Questions it cannot answer are forwarded to a human admin.</p>
-          <p className="text-slate-400">ข้อความที่ทักเพจอาจตอบโดยระบบอัตโนมัติ (AI) ข้อความและสถานะออเดอร์จะถูกส่งให้ผู้ให้บริการ AI โดยตัดเบอร์โทรและเลขบัญชีออกก่อน AI อ่านสถานะได้อย่างเดียว เรื่องที่ตอบไม่ได้จะส่งต่อให้แอดมิน</p>
+        <Section title="4. Replies on Messenger">
+          <p>Messages sent to our Facebook Page are read and answered by our admin team. We do not use an
+            automated AI assistant to reply, and your messages are not sent to any AI service provider.</p>
+          <p className="text-slate-400">ข้อความที่ทักเพจ แอดมินของร้านเป็นผู้อ่านและตอบเอง ร้านไม่ได้ใช้ระบบ AI ตอบแชต และไม่ได้ส่งข้อความของคุณให้ผู้ให้บริการ AI</p>
         </Section>
 
         <Section title="5. Who we share it with">
           <ul className="list-disc pl-5 space-y-1">
             <li>Payment verification services (slip verification provider, TrueMoney) — to confirm payments.</li>
-            <li>Our AI service provider — only to generate Messenger replies, as described above.</li>
             <li>Telegram — to notify our own admin about orders and messages that need attention.</li>
             <li>Government authorities when required by law.</li>
           </ul>
@@ -68,7 +64,7 @@ export default function Privacy() {
 
         <Section title="6. How long we keep it">
           <ul className="list-disc pl-5 space-y-1">
-            <li>Messenger conversation memory: only the latest 12 messages per customer.</li>
+            <li>Messenger conversations: kept in our Facebook Page inbox until you ask us to delete them.</li>
             <li>Order, payment and slip records: kept as accounting records for the period required by Thai law.</li>
           </ul>
         </Section>

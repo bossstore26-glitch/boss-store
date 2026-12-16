@@ -581,110 +581,7 @@ function DeliveredPopup({ pending, onOk, bonus = 0 }) {
   );
 }
 
-function PaymentCard({ pending, onDone, onCancel }) {
-  const canvasRef = useRef(null);
-  const [status, setStatus] = useState('requires_action');
-  const [cancelling, setCancelling] = useState(false);
-
-  useEffect(() => {
-    if (canvasRef.current) drawQr(canvasRef.current, pending.qrData, qrLabel(pending.game, pending.gameId)).catch(console.error);
-  }, [pending.qrData, pending.game, pending.gameId]);
-
-  // ถามสถานะเป็นระยะ จนจ่ายสำเร็จ / ยกเลิก / หมดเวลา
-  useEffect(() => {
-    let stopped = false;
-    const tick = async () => {
-      if (pending.expiresAt * 1000 < Date.now()) {
-        setStatus('expired');
-        return;
-      }
-      try {
-        const r = await fetch(`/api/payment-status?id=${encodeURIComponent(pending.id)}`);
-        const d = await r.json();
-        if (stopped) return;
-        if (d.status === 'succeeded' || d.status === 'canceled') {
-          setStatus(d.status);
-          savePending(null);
-          return;
-        }
-      } catch {}
-      if (!stopped) timer = setTimeout(tick, POLL_MS);
-    };
-    let timer = setTimeout(tick, POLL_MS);
-    return () => { stopped = true; clearTimeout(timer); };
-  }, [pending.id, pending.expiresAt]);
-
-  const saveQr = () => {
-    const a = document.createElement('a');
-    a.href = canvasRef.current.toDataURL('image/png');
-    a.download = `BOSS-STORE-QR-${pending.amount}บาท.png`;
-    a.click();
-  };
-
-  const cancel = async () => {
-    setCancelling(true);
-    try {
-      const r = await fetch('/api/cancel-payment', {
-        method: 'POST',
-        headers: { 'Content-Type': 'application/json' },
-        body: JSON.stringify({ id: pending.id }),
-      });
-      const d = await r.json();
-      if (d.status === 'succeeded') {
-        setStatus('succeeded');
-        savePending(null);
-        setCancelling(false);
-        return;
-      }
-    } catch {}
-    savePending(null);
-    onCancel();
-  };
-
-  const paid = status === 'succeeded';
-  const dead = status === 'canceled' || status === 'expired';
-
-  return (
-    <>
-      <div className="bs-row" style={{ marginBottom: 12 }}>
-        <h1 className="bs-h1" style={{ fontSize: 28 }}>สแกนจ่าย</h1>
-      </div>
-      <OrderBox pending={pending} visible={paid} />
-      <div className="bs-qrbox">
-        <div className="bs-muted" style={{ fontSize: 12.5 }}>ยอดชำระ</div>
-        <div className="big">{pending.amount.toLocaleString(undefined, { minimumFractionDigits: 2 })}<small>บาท</small></div>
-        <div className="bs-gold" style={{ font: '700 14px/1.4 Prompt,sans-serif' }}>{formatChips(pending.chips, pending.game)} เหรียญ</div>
-        <div className="bs-qr" style={{ opacity: dead ? 0.3 : 1 }}>
-          <canvas ref={canvasRef} className="w-60 h-auto sm:w-64 block" />
-        </div>
-      </div>
-      <div style={{ marginTop: 14 }}>
-        {paid ? (
-          <div className="bs-alert good">ชำระเงินสำเร็จ ระบบกำลังส่งเหรียญเข้าไอดีของคุณ (ปกติไม่เกิน 2–3 นาที)</div>
-        ) : dead ? (
-          <div className="bs-alert info">{status === 'expired' ? 'QR หมดอายุแล้ว' : 'ยกเลิกรายการแล้ว'} ยังไม่มีการเรียกเก็บเงิน</div>
-        ) : (
-          <p className="bs-sub" style={{ display: 'flex', alignItems: 'center', gap: 8, justifyContent: 'center' }}>
-            <Loader2 className="w-5 h-5 bs-spin" /> รอการชำระเงิน... สแกนด้วยแอปธนาคาร
-          </p>
-        )}
-      </div>
-      <div className="bs-row" style={{ marginTop: 14, justifyContent: 'center', gap: 20 }}>
-        {paid || dead ? (
-          <button onClick={onDone} className="bs-link">{!paid ? t('newQr') : null}</button>
-        ) : (
-          <>
-            <button onClick={saveQr} className="bs-link">บันทึก QR</button>
-            <button onClick={cancel} disabled={cancelling} className="bs-link">
-              {cancelling ? 'กำลังยกเลิก...' : 'ยกเลิก / แก้ไขยอด'}
-            </button>
-          </>
-        )}
-      </div>
-      <p className="bs-cap" style={{ marginTop: 14 }}>ชำระเงินอย่างปลอดภัยผ่าน Stripe</p>
-    </>
-  );
-}
+// 16 ธ.ค. ร้านสั่ง: ลบหน้าจ่ายแบบ Stripe (PaymentCard) + api/create-checkout-session, cancel-payment, payment-status ออก (เลิกใช้แล้ว เปิดที่ว่างโควตา Vercel)
 
 // ย่อภาพสลิปก่อนส่ง (ยาวสุด 1600px JPEG) ให้อัปโหลดเร็วและไม่เกินขนาดที่ server รับ
 // QR บนสลิปยังอ่านได้ชัด (สลิปจากแอปธนาคารปกติสูงไม่เกิน ~2000px)
@@ -3350,10 +3247,8 @@ export default function App() {
     return shell(
       pending.method === 'truemoney' ? (
         <TrueMoneyCard pending={pending} onDone={done} onCancel={() => setPending(null)} />
-      ) : pending.method === 'promptpay_bank' ? (
-        <BankPromptPayCard pending={pending} onDone={done} onCancel={() => setPending(null)} />
       ) : (
-        <PaymentCard pending={pending} onDone={done} onCancel={() => setPending(null)} />
+        <BankPromptPayCard pending={pending} onDone={done} onCancel={() => setPending(null)} />
       ),
     );
   }
